@@ -1,0 +1,13 @@
+ten: aspnet-mvc
+mo_ta: Ho so tich hop cho du an ASP.NET Core MVC (vi du WebDatVeXe)
+nhan_dien:
+  - "*.csproj co Microsoft.AspNetCore.Mvc hoac Microsoft.NET.Sdk.Web"
+gan_chat:
+  file: "Views/Shared/_Layout.cshtml"
+  vi_tri: "truoc </body>"
+  doan_ma: '<script src="http://localhost:5080/widget.js" data-api="http://localhost:5080" data-token-url="/api/ai-token"></script>'
+nguoi_dung: "User.Claims (NameIdentifier, Department)"
+endpoint:
+  dich: "Controllers/AiTokenController.cs"
+  mau: "profiles/templates/aspnet/AiTokenController.cs.tmpl"
+database: "appsettings.json > ConnectionStrings"

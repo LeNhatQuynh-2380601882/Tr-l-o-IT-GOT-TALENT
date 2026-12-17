@@ -1,0 +1,25 @@
+using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
+
+namespace HostWeb.Controllers;
+
+// Mau endpoint cap token cho Tro ly AI (sinh tu dong boi `init`)
+[ApiController]
+[Route("api/ai-token")]
+public class AiTokenController : ControllerBase
+{
+    [HttpGet]
+    public IActionResult GetToken()
+    {
+        if (User?.Identity?.IsAuthenticated != true)
+        {
+            return Ok(new { role = "guest", token = (string?)null });
+        }
+
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var department = User.FindFirstValue("Department") ?? "general";
+
+        // TODO: Ky JWT bang JWT_SIGNING_KEY dung chung voi CoreApi
+        return Ok(new { userId, department, role = "staff", token = "TODO_SIGNED_JWT" });
+    }
+}

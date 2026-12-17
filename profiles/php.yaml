@@ -1,0 +1,13 @@
+ten: php
+mo_ta: Ho so tich hop cho du an PHP (vi du IS014 Helpdesk)
+nhan_dien:
+  - "index.php hoac composer.json"
+gan_chat:
+  file: "views/layout/footer.php"
+  vi_tri: "truoc </body>"
+  doan_ma: '<script src="http://localhost:5080/widget.js" data-api="http://localhost:5080" data-token-url="/api/ai-token.php"></script>'
+nguoi_dung: "$_SESSION['user_id'], $_SESSION['department']"
+endpoint:
+  dich: "api/ai-token.php"
+  mau: "profiles/templates/php/ai-token.php.tmpl"
+database: ".env hoac config/database.php"

@@ -1,0 +1,32 @@
+# Environment & Secrets (NEVER commit API keys or passwords)
+.env
+.env.local
+appsettings.Development.json
+appsettings.Local.json
+*.secrets.json
+
+# .NET build outputs
+bin/
+obj/
+out/
+publish/
+*.user
+*.suo
+*.cache
+.vs/
+
+# Docker exported images & backups
+*.tar
+*.tar.gz
+backups/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+
+# Temporary uploads / runtime data
+uploads/
+pgdata/

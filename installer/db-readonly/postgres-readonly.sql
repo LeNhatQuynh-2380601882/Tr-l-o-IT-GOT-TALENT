@@ -1,0 +1,6 @@
+-- Tao tai khoan chi doc cho PostgreSQL (BR04)
+CREATE ROLE ai_readonly WITH LOGIN PASSWORD 'CHANGE_ME_STRONG_PASSWORD';
+GRANT CONNECT ON DATABASE host_db TO ai_readonly;
+GRANT USAGE ON SCHEMA public TO ai_readonly;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO ai_readonly;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO ai_readonly;

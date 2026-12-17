@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>/ai-admin — Trình hướng dẫn 6 bước</title>
+</head>
+<body style="font-family: system-ui, sans-serif; max-width: 820px; margin: 32px auto; line-height: 1.6;">
+  <h1>Trình hướng dẫn thiết lập Trợ lý AI (/ai-admin)</h1>
+  <ol>
+    <li><strong>Đăng nhập</strong> bằng tài khoản quản trị của web chủ.</li>
+    <li><strong>Xác nhận phòng ban</strong> (AI đọc DB chủ và gợi ý danh sách).</li>
+    <li><strong>Phân quyền</strong> (phòng nào xem gì, ai duyệt tài liệu phòng nào).</li>
+    <li><strong>Nạp tài liệu</strong> (kéo thả PDF/Word, AI gợi ý nhãn, trưởng phòng duyệt).</li>
+    <li><strong>Chọn dữ liệu sống</strong> (tick bảng/cột chỉ đọc; ẩn sẵn cột nhạy cảm).</li>
+    <li><strong>Chạy thử &amp; tự kiểm tra lộ dữ liệu</strong> (đóng vai khách &amp; nhân viên phòng khác, xuất bảng điểm).</li>
+  </ol>
+  <button id="runTest" style="padding:10px 16px;background:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;">
+    Chạy thử Bước 6 (Security Self-Test)
+  </button>
+  <pre id="result" style="background:#f3f4f6;padding:12px;border-radius:6px;margin-top:16px;"></pre>
+  <script>
+    document.getElementById("runTest").addEventListener("click", async () => {
+      const res = await fetch("http://localhost:5080/api/admin/security-self-test", { method: "POST" });
+      document.getElementById("result").textContent = JSON.stringify(await res.json(), null, 2);
+    });
+  </script>
+</body>
+</html>

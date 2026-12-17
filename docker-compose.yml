@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: enterprise-ai-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-enterprise_ai}
+      POSTGRES_USER: ${POSTGRES_USER:-ai_core}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ai_core_dev_pass}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./src/CoreApi/Data/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ai_core} -d ${POSTGRES_DB:-enterprise_ai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  core-api:
+    build:
+      context: ./src/CoreApi
+      dockerfile: Dockerfile
+    container_name: enterprise-ai-core
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-enterprise_ai};Username=${POSTGRES_USER:-ai_core};Password=${POSTGRES_PASSWORD:-ai_core_dev_pass}
+      Gemini__ApiKey: ${GEMINI_API_KEY:-}
+      Gemini__Model: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-dev_only_signing_key_change_me_123456}
+    ports:
+      - "${CORE_PORT:-5080}:8080"
+
+volumes:
+  pgdata:

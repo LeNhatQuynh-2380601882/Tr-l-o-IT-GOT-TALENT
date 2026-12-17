@@ -1,0 +1,20 @@
+<?php
+// Mau endpoint cap token cho Tro ly AI (sinh tu dong boi `init`)
+session_start();
+header('Content-Type: application/json');
+
+if (empty($_SESSION['user_id'])) {
+    echo json_encode(['role' => 'guest', 'token' => null]);
+    exit;
+}
+
+$userId = $_SESSION['user_id'];
+$department = $_SESSION['department'] ?? 'general';
+
+// TODO: Ky JWT HS256 bang JWT_SIGNING_KEY dung chung voi CoreApi
+echo json_encode([
+    'userId' => $userId,
+    'department' => $department,
+    'role' => 'staff',
+    'token' => 'TODO_SIGNED_JWT'
+]);
