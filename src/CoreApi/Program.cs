@@ -97,16 +97,21 @@ if (options.SeedSampleData && !string.IsNullOrEmpty(options.SampleDataPath))
     }
 }
 
-// Widget (JS thuần) và trang /ai-admin phục vụ tĩnh từ lõi
-var widgetDir = Path.Combine(app.Environment.ContentRootPath, "wwwroot");
-if (Directory.Exists(widgetDir))
+// Widget (JS thuần) phục vụ ở /widget, trang quản trị ở /ai-admin (file tĩnh, không chứa bí mật).
+// Thư mục lấy từ WIDGET_DIR / ADMIN_UI_DIR; mặc định là src/ChatWidget và src/AdminUi khi chạy từ mã nguồn.
+void MountStatic(string requestPath, string? configured, string fallback)
 {
-    app.UseDefaultFiles();
+    var dir = configured ?? Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, fallback));
+    if (!Directory.Exists(dir)) return;
     app.UseStaticFiles(new StaticFileOptions
     {
+        RequestPath = requestPath,
+        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(dir),
         OnPrepareResponse = c => c.Context.Response.Headers["Cache-Control"] = "no-cache"
     });
 }
+MountStatic("/widget", app.Configuration["WIDGET_DIR"], "../ChatWidget");
+MountStatic("/ai-admin", app.Configuration["ADMIN_UI_DIR"], "../AdminUi");
 
 app.UseCors("HostOnly");
 app.UseAuthentication();
