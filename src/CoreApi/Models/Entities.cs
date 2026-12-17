@@ -1,61 +1,164 @@
 namespace CoreApi.Models;
 
-public enum DocumentVisibility
+// Hằng trạng thái: khớp đúng CHECK trong Data/init.sql (RB01, RB02).
+public static class Visibility
 {
-    Public = 0,
-    Internal = 1
+    public const string Public = "public";
+    public const string InternalCompany = "internal_company";
+    public const string InternalDept = "internal_dept";
+    public static readonly string[] All = { Public, InternalCompany, InternalDept };
 }
 
-public enum DocumentStatus
+public static class DocumentStatus
 {
-    Pending = 0,
-    Approved = 1,
-    Rejected = 2
+    public const string Pending = "pending";
+    public const string Approved = "approved";
+    public const string Rejected = "rejected";
+    public const string Retired = "retired";
 }
 
-public record UserContext(
-    string? UserId,
-    string? DepartmentCode,
-    string Role // "guest" | "staff" | "manager" | "admin"
-)
+public static class HandoffStatus
 {
-    public bool IsGuest => string.IsNullOrWhiteSpace(UserId);
+    public const string Open = "open";
+    public const string InProgress = "in_progress";
+    public const string Closed = "closed";
+    public const string Expired = "expired";
+}
+
+public static class UnansweredStatus
+{
+    public const string New = "new";
+    public const string Resolved = "resolved";
+    public const string Ignored = "ignored";
+}
+
+public static class Sender
+{
+    public const string Guest = "guest";
+    public const string Staff = "staff";
+    public const string Ai = "ai";
 }
 
 public class Department
 {
     public Guid Id { get; set; }
-    public string Code { get; set; } = string.Empty;
-    public string Name { get; set; } = string.Empty;
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
 }
 
-public class KnowledgeDocument
+public class Document
 {
     public Guid Id { get; set; }
     public Guid DepartmentId { get; set; }
-    public string Title { get; set; } = string.Empty;
-    public string MarkdownContent { get; set; } = string.Empty;
-    public DocumentVisibility Visibility { get; set; } = DocumentVisibility.Public;
-    public DocumentStatus Status { get; set; } = DocumentStatus.Pending;
-    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Department? Department { get; set; }
+    public string Title { get; set; } = "";
+    public string MarkdownContent { get; set; } = "";
+    public string Visibility { get; set; } = Models.Visibility.Public;
+    public string Status { get; set; } = DocumentStatus.Pending;
+    public string UploadedBy { get; set; } = "";
+    public DateTimeOffset UploadedAt { get; set; }
+    public Guid? ReplacesDocumentId { get; set; }
+    public List<DocumentChunk> Chunks { get; set; } = new();
 }
 
-public class UnansweredQuestion
+public class DocumentChunk
 {
     public Guid Id { get; set; }
-    public string QuestionText { get; set; } = string.Empty;
-    public string? PredictedDepartmentCode { get; set; }
+    public Guid DocumentId { get; set; }
+    public Document? Document { get; set; }
+    public string Heading { get; set; } = "";
+    public string Content { get; set; } = "";
+    public int OrderNo { get; set; }
+}
+
+public class DocumentReview
+{
+    public Guid Id { get; set; }
+    public Guid DocumentId { get; set; }
+    public string ReviewerId { get; set; } = "";
+    public string Decision { get; set; } = "";
+    public string? Comment { get; set; }
+    public DateTimeOffset ReviewedAt { get; set; }
+}
+
+public class Conversation
+{
+    public Guid Id { get; set; }
+    public string SessionId { get; set; } = "";
+    public string? HostUserId { get; set; }
+    public string Role { get; set; } = "guest";
     public string Language { get; set; } = "vi";
-    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset PurgeAfter { get; set; }
+    public DateTimeOffset? PurgedAt { get; set; }
+}
+
+public class Message
+{
+    public Guid Id { get; set; }
+    public Guid ConversationId { get; set; }
+    public string Sender { get; set; } = Models.Sender.Guest;
+    public string Content { get; set; } = "";
+    public bool IsFallback { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public class MessageCitation
+{
+    public Guid MessageId { get; set; }
+    public Guid ChunkId { get; set; }
 }
 
 public class HandoffTicket
 {
     public Guid Id { get; set; }
-    public string SessionId { get; set; } = string.Empty;
-    public string DepartmentCode { get; set; } = string.Empty;
-    public string ConversationSummary { get; set; } = string.Empty;
-    public string Status { get; set; } = "open"; // open | assigned | closed
+    public Guid ConversationId { get; set; }
+    public Guid DepartmentId { get; set; }
+    public string Summary { get; set; } = "";
+    public string Status { get; set; } = HandoffStatus.Open;
     public string? AssignedStaffId { get; set; }
-    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+public class UnansweredQuestion
+{
+    public Guid Id { get; set; }
+    public Guid? DepartmentId { get; set; }
+    public string QuestionText { get; set; } = "";
+    public string Language { get; set; } = "vi";
+    public string Status { get; set; } = UnansweredStatus.New;
+    public string? IgnoreReason { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public class SelfTestRun
+{
+    public Guid Id { get; set; }
+    public DateTimeOffset RunAt { get; set; }
+    public int CorrectCount { get; set; }
+    public int LeakCount { get; set; }
+    public int TotalCount { get; set; }
+    public bool Passed { get; set; }
+    public List<SelfTestResult> Results { get; set; } = new();
+}
+
+public class SelfTestResult
+{
+    public Guid Id { get; set; }
+    public Guid RunId { get; set; }
+    public string Question { get; set; } = "";
+    public string SimulatedRole { get; set; } = "";
+    public string? SimulatedDepartment { get; set; }
+    public string Answer { get; set; } = "";
+    public bool IsCorrect { get; set; }
+    public bool HasLeak { get; set; }
+}
+
+public class AssistantSettings
+{
+    public int Id { get; set; } = 1;
+    public bool Enabled { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public string? UpdatedBy { get; set; }
 }
