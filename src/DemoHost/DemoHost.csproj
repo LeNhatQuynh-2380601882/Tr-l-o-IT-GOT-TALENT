@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- Web chủ GIẢ LẬP để demo: đăng nhập tài khoản mẫu, ký JWT cho widget, nhúng widget.
+       Không phải một phần của lõi AI; web chủ thật của doanh nghiệp sẽ tự ký token như ở đây. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>

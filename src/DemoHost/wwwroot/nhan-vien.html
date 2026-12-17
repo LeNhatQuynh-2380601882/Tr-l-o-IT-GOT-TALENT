@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trang nhân viên – Trợ lý AI</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 16px; color: #111827; }
+    .card { border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px; margin: 16px 0; }
+    table { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 8px; }
+    th, td { border: 1px solid #e5e7eb; padding: 6px; text-align: left; vertical-align: top; }
+    th { background: #f9fafb; }
+    button { padding: 4px 10px; margin: 2px; border: none; border-radius: 6px; cursor: pointer; background: #2563eb; color: #fff; }
+    button.red { background: #dc2626; } button.gray { background: #6b7280; }
+    .muted { color: #6b7280; font-size: 14px; } .err { color: #dc2626; }
+    #chat { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px; height: 220px; overflow-y: auto; background: #f9fafb; font-size: 14px; }
+    #chat div { margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <p><a href="/">← Trang chủ</a></p>
+  <h1>Trang nhân viên</h1>
+  <p id="me" class="muted"></p>
+  <p id="msg" class="err"></p>
+
+  <div class="card">
+    <strong>Tải tài liệu lên (PDF, DOCX, MD; tối đa 10 MB)</strong>
+    <p class="muted">Phòng ban lấy từ token, không chọn ở đây. Tài liệu vào trạng thái "chờ duyệt"; AI chưa dùng cho đến khi trưởng phòng khác người tải lên duyệt (BR03, BR06).</p>
+    <form id="upload">
+      <input type="file" name="file" required />
+      <input name="title" placeholder="Tiêu đề" />
+      <select name="visibility">
+        <option value="public">Công khai</option>
+        <option value="internal_company">Nội bộ công ty</option>
+        <option value="internal_dept">Nội bộ phòng ban</option>
+      </select>
+      <input name="replacesDocumentId" placeholder="Thay thế tài liệu (id, tùy chọn)" size="38" />
+      <button>Tải lên</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <strong>Tài liệu của phòng</strong>
+    <select id="docStatus"><option value="">Tất cả</option><option value="pending">Chờ duyệt</option><option value="approved">Đã duyệt</option>
+      <option value="rejected">Từ chối</option><option value="retired">Ngừng dùng</option></select>
+    <table id="docs"></table>
+  </div>
+
+  <div class="card">
+    <strong>Khách chờ gặp nhân viên (BR07)</strong>
+    <p class="muted">Chỉ thấy yêu cầu của phòng mình. Yêu cầu không ai nhận sau 10 phút sẽ hết hạn.</p>
+    <table id="queue"></table>
+    <div id="ticket" style="display:none; margin-top:12px;">
+      <strong id="ticketTitle"></strong>
+      <div id="chat"></div>
+      <form id="reply"><input name="content" size="80" placeholder="Trả lời khách" required /> <button>Gửi</button>
+        <button type="button" class="gray" id="closeTicket">Đóng yêu cầu</button></form>
+    </div>
+  </div>
+
+  <div class="card">
+    <strong>Câu hỏi AI chưa trả lời được (trưởng phòng)</strong>
+    <table id="unanswered"></table>
+  </div>
+
+  <script>
+    (function () {
+      var core = "http://localhost:5080", openTicket = null;
+      var $ = function (id) { return document.getElementById(id); };
+
+      // Mỗi lần gọi lõi lấy token mới từ web chủ (token sống ngắn)
+      function api(method, path, body, isForm) {
+        return fetch("/api/ai-token").then(r => r.json()).then(function (d) {
+          var headers = {};
+          if (d.token) headers.Authorization = "Bearer " + d.token;
+          if (body && !isForm) headers["Content-Type"] = "application/json";
+          return fetch(core + path, { method: method, headers: headers, body: isForm ? body : (body ? JSON.stringify(body) : undefined) });
+        }).then(function (r) {
+          return r.text().then(function (t) {
+            var b = t ? JSON.parse(t) : null;
+            if (!r.ok) throw new Error((b && b.error ? b.error : "Lỗi " + r.status) + (b && b.rule ? " [" + b.rule + "]" : ""));
+            return b;
+          });
+        });
+      }
+      function fail(e) { $("msg").textContent = e.message; }
+      function ok() { $("msg").textContent = ""; }
+      function row(table, cells, header) {
+        var tr = document.createElement("tr");
+        cells.forEach(function (c) {
+          var td = document.createElement(header ? "th" : "td");
+          if (c instanceof Node) td.appendChild(c); else td.textContent = c == null ? "" : c;
+          tr.appendChild(td);
+        });
+        table.appendChild(tr);
+      }
+      function btn(text, fn, cls) { var b = document.createElement("button"); b.textContent = text; if (cls) b.className = cls; b.onclick = fn; return b; }
+      function group() { var s = document.createElement("span"); for (var i = 0; i < arguments.length; i++) s.appendChild(arguments[i]); return s; }
+      var when = function (d) { return new Date(d).toLocaleString("vi-VN"); };
+
+      function loadDocs() {
+        var st = $("docStatus").value;
+        api("GET", "/api/documents" + (st ? "?status=" + st : "")).then(function (list) {
+          var t = $("docs"); t.textContent = "";
+          row(t, ["Tiêu đề", "Mức", "Trạng thái", "Người tải", "Lúc tải", "Số đoạn", "Id", ""], true);
+          list.forEach(function (d) {
+            var actions = group();
+            if (d.status === "pending") {
+              actions.appendChild(btn("Duyệt", function () { api("POST", "/api/documents/" + d.id + "/approve").then(ok).then(loadDocs).catch(fail); }));
+              actions.appendChild(btn("Từ chối", function () {
+                var reason = prompt("Lý do từ chối (bắt buộc):"); if (reason === null) return;
+                api("POST", "/api/documents/" + d.id + "/reject", { reason: reason }).then(ok).then(loadDocs).catch(fail);
+              }, "red"));
+            }
+            if (d.status === "approved") actions.appendChild(btn("Ngừng dùng", function () {
+              api("POST", "/api/documents/" + d.id + "/retire", { reason: prompt("Lý do (tùy chọn):") || null }).then(ok).then(loadDocs).catch(fail);
+            }, "gray"));
+            row(t, [d.title, d.visibility, d.status, d.uploadedBy, when(d.uploadedAt), d.chunkCount, d.id, actions]);
+          });
+        }).catch(fail);
+      }
+
+      function loadQueue() {
+        api("GET", "/api/handoff/queue").then(function (list) {
+          var t = $("queue"); t.textContent = "";
+          row(t, ["Phòng", "Tóm tắt", "Trạng thái", "Người nhận", "Hết hạn lúc", ""], true);
+          list.forEach(function (k) {
+            var a = group();
+            if (k.status === "open") a.appendChild(btn("Nhận", function () { api("POST", "/api/handoff/" + k.id + "/claim").then(function () { show(k); loadQueue(); }).catch(fail); }));
+            if (k.status === "in_progress") a.appendChild(btn("Mở", function () { show(k); }));
+            row(t, [k.departmentCode, k.summary, k.status, k.assignedStaffId, when(k.expiresAt), a]);
+          });
+        }).catch(fail);
+      }
+
+      function show(k) { openTicket = k; $("ticket").style.display = "block"; $("ticketTitle").textContent = "Đang hỗ trợ: " + k.summary; loadChat(); }
+      function loadChat() {
+        if (!openTicket) return;
+        api("GET", "/api/handoff/" + openTicket.id + "/messages").then(function (list) {
+          var c = $("chat"); c.textContent = "";
+          list.forEach(function (m) {
+            var who = m.sender === "guest" ? "Khách" : m.sender === "staff" ? "Nhân viên" : "AI";
+            var d = document.createElement("div"); d.textContent = who + ": " + m.content; c.appendChild(d);
+          });
+          c.scrollTop = c.scrollHeight;
+        }).catch(fail);
+      }
+      $("reply").onsubmit = function (e) {
+        e.preventDefault();
+        var input = e.target.content;
+        api("POST", "/api/handoff/" + openTicket.id + "/reply", { content: input.value }).then(function () { input.value = ""; loadChat(); }).catch(fail);
+      };
+      $("closeTicket").onclick = function () {
+        api("POST", "/api/handoff/" + openTicket.id + "/close").then(function () { openTicket = null; $("ticket").style.display = "none"; loadQueue(); }).catch(fail);
+      };
+
+      function loadUnanswered() {
+        api("GET", "/api/unanswered?status=new").then(function (list) {
+          var t = $("unanswered"); t.textContent = "";
+          row(t, ["Câu hỏi (đã che thông tin cá nhân)", "Phòng", "Ngôn ngữ", "Lúc hỏi", ""], true);
+          list.forEach(function (q) {
+            row(t, [q.questionText, q.departmentCode, q.language, when(q.createdAt), group(
+              btn("Đã bổ sung tài liệu", function () { api("POST", "/api/unanswered/" + q.id + "/resolve").then(loadUnanswered).catch(fail); }),
+              btn("Bỏ qua", function () {
+                var reason = prompt("Lý do bỏ qua (bắt buộc):"); if (reason === null) return;
+                api("POST", "/api/unanswered/" + q.id + "/ignore", { reason: reason }).then(loadUnanswered).catch(fail);
+              }, "gray"))]);
+          });
+        }).catch(function () { $("unanswered").textContent = "Chỉ trưởng phòng xem được danh sách này."; });
+      }
+
+      $("upload").onsubmit = function (e) {
+        e.preventDefault();
+        var fd = new FormData(e.target);
+        if (!fd.get("replacesDocumentId")) fd.delete("replacesDocumentId");
+        api("POST", "/api/documents/upload", fd, true).then(function () { ok(); e.target.reset(); loadDocs(); }).catch(fail);
+      };
+      $("docStatus").onchange = loadDocs;
+
+      fetch("/api/me").then(r => r.json()).then(function (me) {
+        core = me.coreUrl;
+        $("me").textContent = "Đang là: " + me.account.name + " (role=" + me.account.role + (me.account.departmentCode ? ", phòng " + me.account.departmentCode : "") + ")";
+        if (me.account.role !== "staff" && me.account.role !== "manager") { $("msg").textContent = "Trang này dành cho nhân viên và trưởng phòng. Đổi tài khoản ở trang chủ."; return; }
+        loadDocs(); loadQueue(); loadUnanswered();
+        setInterval(function () { loadQueue(); loadChat(); }, 5000);
+      });
+    })();
+  </script>
+</body>
+</html>
