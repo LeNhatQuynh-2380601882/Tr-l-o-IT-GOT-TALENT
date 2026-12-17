@@ -1,40 +1,61 @@
+# Chạy toàn bộ: PostgreSQL 16 + lõi AI (cổng 5080) + web chủ giả lập (cổng 5090).
+# Bí mật chỉ nằm trong .env (không commit). JWT_SIGNING_KEY KHÔNG có giá trị mặc định: thiếu là không chạy.
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: enterprise-ai-postgres
+    container_name: tro-ly-ai-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-enterprise_ai}
+      POSTGRES_DB: ${POSTGRES_DB:-tro_ly_ai}
       POSTGRES_USER: ${POSTGRES_USER:-ai_core}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ai_core_dev_pass}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Thieu POSTGRES_PASSWORD trong .env}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./src/CoreApi/Data/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ai_core} -d ${POSTGRES_DB:-enterprise_ai}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ai_core} -d ${POSTGRES_DB:-tro_ly_ai}"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
 
   core-api:
     build:
-      context: ./src/CoreApi
-      dockerfile: Dockerfile
-    container_name: enterprise-ai-core
+      context: .
+      dockerfile: src/CoreApi/Dockerfile
+    container_name: tro-ly-ai-core
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-enterprise_ai};Username=${POSTGRES_USER:-ai_core};Password=${POSTGRES_PASSWORD:-ai_core_dev_pass}
-      Gemini__ApiKey: ${GEMINI_API_KEY:-}
-      Gemini__Model: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
-      Jwt__SigningKey: ${JWT_SIGNING_KEY:-dev_only_signing_key_change_me_123456}
+      DB_CONNECTION: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tro_ly_ai};Username=${POSTGRES_USER:-ai_core};Password=${POSTGRES_PASSWORD}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?Thieu JWT_SIGNING_KEY trong .env}
+      JWT_ISSUER: ${JWT_ISSUER:-web-chu}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-tro-ly-ai}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5090}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      SEED_SAMPLE_DATA: ${SEED_SAMPLE_DATA:-true}
     ports:
       - "${CORE_PORT:-5080}:8080"
+
+  demo-host:
+    build:
+      context: .
+      dockerfile: src/DemoHost/Dockerfile
+    container_name: tro-ly-ai-demo-host
+    restart: unless-stopped
+    depends_on:
+      - core-api
+    environment:
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?Thieu JWT_SIGNING_KEY trong .env}
+      JWT_ISSUER: ${JWT_ISSUER:-web-chu}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-tro-ly-ai}
+      CORE_PUBLIC_URL: http://localhost:${CORE_PORT:-5080}
+    ports:
+      - "${DEMO_HOST_PORT:-5090}:8080"
 
 volumes:
   pgdata:
