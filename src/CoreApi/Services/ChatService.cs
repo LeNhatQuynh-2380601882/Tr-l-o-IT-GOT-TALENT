@@ -128,13 +128,19 @@ public sealed class ChatService
             // Gemini lỗi => rơi xuống chế độ trích nguyên văn
         }
 
-        var top = hits[0];
-        var lead = analysis.Language == "vi"
-            ? $"Theo tài liệu «{top.DocumentTitle}», mục «{top.Heading}»:"
-            : $"According to «{top.DocumentTitle}», section «{top.Heading}» (original text in Vietnamese):";
-        var body = top.Content.Length > 600 ? top.Content[..600] + "…" : top.Content;
-        return new AnswerResult($"{lead}\n{body}", ToSources(new[] { top }), false, analysis.Language,
-            analysis.DepartmentCode, new[] { top });
+        // Chế độ offline (không có Gemini): trích nguyên văn tối đa 2 đoạn liên quan nhất, mỗi đoạn kèm nguồn (BR05).
+        // Đoạn thứ 2 chỉ lấy khi điểm không quá thấp so với đoạn đầu để tránh trích lan man.
+        var picked = hits.Take(2).Where((h, i) => i == 0 || h.Rank >= hits[0].Rank * 0.5).ToList();
+        var parts = picked.Select(h =>
+        {
+            var lead = analysis.Language == "vi"
+                ? $"Theo tài liệu «{h.DocumentTitle}», mục «{h.Heading}»:"
+                : $"According to «{h.DocumentTitle}», section «{h.Heading}» (original text in Vietnamese):";
+            var body = h.Content.Length > 600 ? h.Content[..600] + "…" : h.Content;
+            return $"{lead}\n{body}";
+        });
+        return new AnswerResult(string.Join("\n\n", parts), ToSources(picked), false, analysis.Language,
+            analysis.DepartmentCode, picked);
     }
 
     private async Task<(bool hasAnswer, string answer, List<int> used)?> AskAiAsync(
