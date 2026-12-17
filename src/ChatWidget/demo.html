@@ -3,11 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Demo nhúng khung chat Trợ lý AI</title>
+  <title>Demo widget Trợ lý AI (vai Khách)</title>
 </head>
-<body style="font-family: system-ui, sans-serif; padding: 32px;">
-  <h1>Trang web chủ giả lập</h1>
-  <p>Nhấn nút <strong>Trợ lý AI</strong> ở góc dưới bên phải để test kết nối tới <code>CoreApi</code>.</p>
-  <script src="./widget.js" data-api="http://localhost:5080" data-token-url="/api/ai-token"></script>
+<body style="font-family: system-ui, sans-serif; padding: 32px; line-height: 1.6;">
+  <h1>Demo widget – vai Khách</h1>
+  <p>Trang này do lõi AI phục vụ ở <code>/widget/demo.html</code>, không có token nên luôn là <strong>Khách</strong>
+    (chỉ đọc tài liệu Công khai). Để thử nhân viên và trưởng phòng, mở web chủ giả lập ở cổng 5090.</p>
+  <p>Cách nhúng vào website của doanh nghiệp:</p>
+  <pre style="background:#f3f4f6;padding:12px;border-radius:6px;">&lt;script src="http://localhost:5080/widget/widget.js"
+        data-api="http://localhost:5080"
+        data-token-url="/api/ai-token"&gt;&lt;/script&gt;</pre>
+  <script src="./widget.js"></script>
 </body>
 </html>

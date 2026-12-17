@@ -13,7 +13,8 @@
 (function () {
   "use strict";
   var script = document.currentScript;
-  var API = ((script && script.getAttribute("data-api")) || "http://localhost:5080").replace(/\/$/, "");
+  // Mặc định: lõi AI chính là nơi phục vụ file widget.js này
+  var API = ((script && script.getAttribute("data-api")) || (script && script.src ? new URL(script.src, location.href).origin : "http://localhost:5080")).replace(/\/$/, "");
   var TOKEN_URL = (script && script.getAttribute("data-token-url")) || "";
   var DEPARTMENTS = [
     ["kinh-doanh", "Phòng Kinh doanh"],
