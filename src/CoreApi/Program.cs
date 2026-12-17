@@ -1,19 +1,130 @@
+using System.Text;
+using CoreApi;
+using CoreApi.Data;
+using CoreApi.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.IdentityModel.Tokens;
+
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("WidgetCors", policy =>
+// Cấu hình chỉ lấy từ biến môi trường / .env. Thiếu JWT_SIGNING_KEY => dừng ngay, không có khóa mặc định.
+var options = CoreOptions.FromConfiguration(builder.Configuration);
+builder.Services.AddSingleton(options);
+builder.Services.AddSingleton(TimeProvider.System);
+
+builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(options.DbConnection));
+
+// ===== Xác thực: JWT do web chủ ký (HS256). Không có token => Khách. Token sai/hết hạn => 401. =====
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o =>
     {
-        policy.AllowAnyOrigin()
-              .AllowAnyHeader()
-              .AllowAnyMethod();
+        o.MapInboundClaims = false; // giữ nguyên tên claim: sub, role, department_code
+        o.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true, ValidIssuer = options.JwtIssuer,
+            ValidateAudience = true, ValidAudience = options.JwtAudience,
+            ValidateLifetime = true, ClockSkew = TimeSpan.FromSeconds(30),
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.JwtSigningKey)),
+            ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
+            NameClaimType = "sub", RoleClaimType = "role",
+        };
     });
-});
+builder.Services.AddAuthorization();
+
+// ===== CORS: chỉ origin của web chủ (ALLOWED_ORIGINS) =====
+builder.Services.AddCors(o => o.AddPolicy("HostOnly", p =>
+{
+    if (options.AllowedOrigins.Length > 0)
+        p.WithOrigins(options.AllowedOrigins).WithHeaders("Authorization", "Content-Type").WithMethods("GET", "POST");
+}));
+
+builder.Services.AddHttpClient<GeminiClient>();
+builder.Services.AddScoped<IAiClient>(sp => sp.GetRequiredService<GeminiClient>());
+builder.Services.AddScoped<QuestionAnalyzer>();
+builder.Services.AddScoped<DocumentSearchService>();
+builder.Services.AddScoped<AssistantSwitch>();
+builder.Services.AddScoped<ChatService>();
+builder.Services.AddScoped<DocumentWorkflowService>();
+builder.Services.AddScoped<HandoffService>();
+builder.Services.AddScoped<UnansweredQuestionService>();
+builder.Services.AddScoped<RetentionService>();
+builder.Services.AddScoped<SelfTestService>();
+builder.Services.AddHostedService<MaintenanceJob>();
+builder.Services.AddControllers();
 
 var app = builder.Build();
 
-app.UseCors("WidgetCors");
+// Lỗi nghiệp vụ -> mã HTTP. Không trả stack trace ra ngoài.
+app.UseExceptionHandler(errApp => errApp.Run(async ctx =>
+{
+    var ex = ctx.Features.Get<IExceptionHandlerFeature>()?.Error;
+    var (status, rule) = ex switch
+    {
+        ForbiddenRuleException f => (StatusCodes.Status403Forbidden, f.Rule),
+        DocumentRuleException d => (StatusCodes.Status400BadRequest, d.Rule),
+        NotFoundException => (StatusCodes.Status404NotFound, null),
+        InvalidTransitionException => (StatusCodes.Status409Conflict, null),
+        AssistantDisabledException => (StatusCodes.Status503ServiceUnavailable, "BR13"),
+        BadHttpRequestException => (StatusCodes.Status400BadRequest, null),
+        _ => (StatusCodes.Status500InternalServerError, null),
+    };
+    ctx.Response.StatusCode = status;
+    var message = status == 500 ? "Lỗi hệ thống." : ex!.Message;
+    await ctx.Response.WriteAsJsonAsync(new { error = message, rule });
+}));
+
+// Seed dữ liệu mẫu (chỉ khi bật SEED_SAMPLE_DATA và DB chưa có tài liệu)
+if (options.SeedSampleData && !string.IsNullOrEmpty(options.SampleDataPath))
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    for (var attempt = 1; ; attempt++)
+    {
+        try
+        {
+            var n = await DbSeeder.SeedAsync(db, options.SampleDataPath, TimeProvider.System);
+            if (n > 0) app.Logger.LogInformation("Đã nạp {Count} tài liệu mẫu", n);
+            break;
+        }
+        catch (Exception ex) when (attempt < 10 && ex is Npgsql.NpgsqlException or InvalidOperationException)
+        {
+            await Task.Delay(2000);
+        }
+    }
+}
+
+// Widget (JS thuần) và trang /ai-admin phục vụ tĩnh từ lõi
+var widgetDir = Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+if (Directory.Exists(widgetDir))
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        OnPrepareResponse = c => c.Context.Response.Headers["Cache-Control"] = "no-cache"
+    });
+}
+
+app.UseCors("HostOnly");
+app.UseAuthentication();
+// Có gửi token mà token sai chữ ký / hết hạn / sai issuer => 401 (không âm thầm hạ xuống Khách)
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Headers.Authorization.Count > 0 && ctx.User.Identity?.IsAuthenticated != true)
+    {
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        await ctx.Response.WriteAsJsonAsync(new { error = "Token không hợp lệ hoặc đã hết hạn." });
+        return;
+    }
+    await next();
+});
+app.UseAuthorization();
 app.MapControllers();
+app.MapGet("/ai-admin", () => Results.Redirect("/ai-admin/index.html"));
 
 app.Run();
+
+public partial class Program { }
