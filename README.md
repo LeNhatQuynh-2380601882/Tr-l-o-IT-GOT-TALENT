@@ -58,15 +58,20 @@ lý do quyết định: [`docs/nghiep-vu/LY_DO_QUYET_DINH.md`](docs/nghiep-vu/LY
 
 ## Chạy demo bằng một cú nhấp
 
+> **Lần đầu chạy, chưa biết Docker/Git?** Đọc [hướng dẫn chạy thử từng bước có hình](docs/huong-dan/HUONG_DAN_CHAY_THU.md):
+> cài Docker + WSL, clone, `start.bat`, bật trợ lý ở /ai-admin, bảng câu hỏi thử theo vai trò, xử lý lỗi, nhúng vào web khác.
+
 Cần Docker Desktop (Windows) hoặc Docker Engine + Compose (Linux/macOS).
 
 | Việc | Windows | Linux/macOS |
 |---|---|---|
 | Bật | nhấp đúp `start.bat` | `./start.sh` |
 | Tắt (giữ dữ liệu) | nhấp đúp `stop.bat` | `./stop.sh` |
-| Tắt và xóa DB | `stop.bat --xoa-du-lieu` | `./stop.sh --xoa-du-lieu` |
+| Tắt và xóa DB | `reset-du-lieu.bat` (hỏi xác nhận) hoặc `stop.bat --xoa-du-lieu` | `./reset-du-lieu.sh` hoặc `./stop.sh --xoa-du-lieu` |
 
-Lần đầu, script tự tạo `.env` từ `.env.example` và sinh `JWT_SIGNING_KEY`, `POSTGRES_PASSWORD` ngẫu nhiên.
+Lần đầu, script tự tạo `.env` từ `.env.example` và sinh `JWT_SIGNING_KEY`, `POSTGRES_PASSWORD`, `HOST_DB_READONLY_PASSWORD` ngẫu nhiên
+(trên Windows qua `scripts/tao-env.ps1`). Mật khẩu DB chỉ được đổi khi `.env` vừa tạo hoặc sau `reset-du-lieu`, vì PostgreSQL đã khởi tạo bằng mật khẩu cũ.
+Script chờ lõi AI trả lời `/api/health` rồi mới mở trình duyệt.
 Muốn dùng Gemini thật thì điền `GEMINI_API_KEY` (và `GEMINI_MODEL`) vào `.env` rồi chạy lại. Để trống thì trợ lý
 chạy **chế độ offline**: trích nguyên văn đoạn tài liệu tìm được, vẫn kèm nguồn và vẫn lọc quyền như cũ.
 
