@@ -1,0 +1,4 @@
+{
+  "name": "shop",
+  "dependencies": { "express": "^4.19.0", "express-session": "^1.18.0", "ejs": "^3.1.10" }
+}
