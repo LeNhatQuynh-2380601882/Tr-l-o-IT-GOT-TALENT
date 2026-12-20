@@ -1,7 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
 using Microsoft.Extensions.Configuration;
+using Microsoft.IdentityModel.Tokens;
 
 namespace CoreApi.Tests;
 
@@ -36,6 +40,43 @@ public class SiteKeyTests
 
         Assert.Equal("guest", s["role"]!.GetValue<string>());
         Assert.Equal(HttpStatusCode.Forbidden, admin.StatusCode);
+    }
+
+    /// <summary>Ký payload thô: claim role viết đúng kiểu chữ truyền vào (vd "ROLE") + header kid.</summary>
+    private static string RawRoleToken(string roleClaimType, string kid, string key)
+    {
+        var creds = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256);
+        var claims = new[] { new Claim("sub", "a1"), new Claim(roleClaimType, "admin") };
+        var exp = DateTime.UtcNow.AddHours(1);
+        var jwt = new JwtSecurityToken("web-chu", "tro-ly-ai", claims, notBefore: exp.AddHours(-2), expires: exp, signingCredentials: creds);
+        jwt.Header["kid"] = kid;
+        return new JwtSecurityTokenHandler().WriteToken(jwt);
+    }
+
+    [Theory]
+    [InlineData("ROLE")]
+    [InlineData("Role")]
+    public async Task Site_token_with_role_claim_in_other_casing_is_guest(string claimType)
+    {
+        await using var app = await TestApp.StartAsync(siteKeys: "is014:" + SiteKey);
+        var c = app.Client(RawRoleToken(claimType, "is014", SiteKey));
+
+        var s = await StatusAsync(c);
+        var admin = await c.PostAsync("/api/admin/self-test", null);
+
+        Assert.Equal("guest", s["role"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.Forbidden, admin.StatusCode);
+    }
+
+    [Fact]
+    public async Task Main_key_under_site_kid_is_401()
+    {
+        await using var app = await TestApp.StartAsync(siteKeys: "is014:" + SiteKey);
+        var c = app.Client(TestApp.Token("a1", "admin", null, kid: "is014"));
+
+        var res = await c.GetAsync("/api/chat/status");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
     }
 
     [Fact]

@@ -63,11 +63,15 @@ public static class SiteKeyPolicy
         };
         if (string.IsNullOrEmpty(kid) || ctx.Principal is null) return;
 
-        var isRoleClaim = (Claim c) => c.Type == "role" || c.Type == ClaimTypes.Role;
-        if (!ctx.Principal.Claims.Any(c => isRoleClaim(c) && c.Value == Roles.Admin)) return;
+        // ClaimsIdentity.FindFirst("role") không phân biệt hoa thường => "ROLE"/"Role" cũng là claim role
+        static bool IsRoleClaim(Claim c) =>
+            string.Equals(c.Type, "role", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(c.Type, ClaimTypes.Role, StringComparison.OrdinalIgnoreCase);
+        if (!ctx.Principal.Claims.Any(c => IsRoleClaim(c)
+                && string.Equals(c.Value.Trim(), Roles.Admin, StringComparison.OrdinalIgnoreCase))) return;
 
         var identities = ctx.Principal.Identities.Select(id => new ClaimsIdentity(
-            id.Claims.Where(c => !isRoleClaim(c)), id.AuthenticationType, id.NameClaimType, id.RoleClaimType));
+            id.Claims.Where(c => !IsRoleClaim(c)), id.AuthenticationType, id.NameClaimType, id.RoleClaimType));
         ctx.Principal = new ClaimsPrincipal(identities);
     }
 }
