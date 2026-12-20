@@ -135,9 +135,10 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
         {
             var text = ReadText(root, c.Rel);
             if (text is null) continue;
+            text = SecretRedactor.Redact(text); // che truoc, cat sau: dong bi cat doi khong mat tu khoa
             if (text.Length > MaxCharsPerFile) text = text[..MaxCharsPerFile];
             sb.AppendLine($"=== {c.Rel} ===");
-            sb.AppendLine(SecretRedactor.Redact(text));
+            sb.AppendLine(text);
         }
         return sb.ToString();
     }
@@ -212,6 +213,8 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
             }
             if (known && !IsSafeRegistrationLine(language, line, endpointPath))
                 notes.Add("Bo dong dang ky route do AI de xuat (khong theo hinh dang an toan), can nguoi dung them tay.");
+            else if (!known)
+                notes.Add("Ngon ngu khac: tu dang ky endpoint theo huong dan.");
             else if (language == "csharp")
                 notes.Add("ASP.NET tu tim controller, khong can dong dang ky.");
             else
@@ -271,6 +274,9 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
             ? v.GetString()!.Trim()
             : null;
 
+    // moi bien PHP bat dau $_ ngoai $_SESSION, va $GLOBALS
+    private static readonly Regex PhpDangerousVar = new(@"\$(?:_(?!SESSION\b)\w*|GLOBALS\b)", RegexOptions.CultureInvariant);
+
     private static readonly Dictionary<string, Regex> ExprWhitelist = new()
     {
         ["php"] = new(@"^(\$_SESSION(\[['""][\w-]+['""]\])+|\$\w+(->\w+)*)$", RegexOptions.CultureInvariant),
@@ -284,7 +290,8 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
     {
         var s = Str(obj, name);
         if (s is null) return null;
-        var ok = s.Length <= 200 && !s.Any(c => char.IsControl(c) || c is ';' or '`');
+        var ok = s.Length <= 200 && !s.Any(c => char.IsControl(c) || c is ';' or '`') && !s.Contains("__");
+        if (ok && language == "php" && PhpDangerousVar.IsMatch(s)) ok = false;
         if (ok && ExprWhitelist.TryGetValue(language, out var rx)) ok = rx.IsMatch(s);
         if (ok) return s;
         notes.Add($"Bo {name} do AI de xuat vi khong theo hinh dang an toan cua {language}; se hoi nguoi dung.");
@@ -315,7 +322,7 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
 
     private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
     {
-        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "COM0", "LPT0", "CONIN$", "CONOUT$",
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
 

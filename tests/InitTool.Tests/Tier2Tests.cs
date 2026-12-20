@@ -142,9 +142,7 @@ public class Tier2Tests : IDisposable
         Assert.Equal(new[] { "templates/base.html" }, profile.GanChat.FileUngVien);
         Assert.Equal("aitoken.go", profile.Endpoint.Dich);
         Assert.Equal("/api/ai-token", profile.Endpoint.Url);
-        Assert.Equal("main.go", profile.DangKy!.File);
-        Assert.Equal("^func main\\(\\) \\{$", profile.DangKy.ChenSau);
-        Assert.Equal("http.HandleFunc(\"/api/ai-token\", aiToken)", profile.DangKy.Dong);
+        Assert.Null(profile.DangKy); // ngon ngu khac: khong tu dang ky
     }
 
     [Fact]
@@ -294,6 +292,22 @@ public class Tier2Tests : IDisposable
     [InlineData("const t = jwt.sign(p, \"literal-xyz\");", "literal-xyz")]
     [InlineData("'password' => env('DB_PASSWORD', 'hunter2'),", "hunter2")]
     [InlineData("password = \"a\\\"hunter2\"", "hunter2")]
+    [InlineData("$conn = new mysqli(\"localhost\",\"root\",\"hunter2\",\"app\");", "hunter2")]
+    [InlineData("mysql_connect(\"h\",\"root\",\"hunter2\");", "hunter2")]
+    [InlineData("$c = oci_connect(\"scott\",\"hunter2\",\"//h/db\");", "hunter2")]
+    [InlineData("$c = new PDO(\n  \"mysql:host=h\",\n  \"root\",\n  \"hunter2\"\n);\n$x = 1;", "hunter2")]
+    [InlineData("$c = new mysqli(\n  'h',\n  'root',\n  'hunter2',\n  'app');", "hunter2")]
+    [InlineData("$c = pg_connect(\n 'a',\n 'hunter2'\n);", "hunter2")]
+    [InlineData("define('DB_PW','hunter2');", "hunter2")]
+    [InlineData("$cfg[\"pw\"] = \"hunter2\";", "hunter2")]
+    [InlineData("$a = 'sk_live_hunter2abcdefgh';", "hunter2")]
+    [InlineData("$a = 'sk_test_hunter2abcdefgh';", "hunter2")]
+    [InlineData("$a = 'ghp_hunter2abcdefghijkl';", "hunter2")]
+    [InlineData("$a = 'github_pat_hunter2abc';", "hunter2")]
+    [InlineData("$a = 'xoxb-hunter2-abc';", "hunter2")]
+    [InlineData("$a = 'AIzaSyhunter2abcdefghijklmnop';", "hunter2")]
+    [InlineData("cs = \"Data Source=h;User ID=sa;Initial Catalog=x;Hunter2\"", "Hunter2")]
+    [InlineData("x = 'User Id=sa;hunter2'", "hunter2")]
     [InlineData("-----BEGIN RSA PRIVATE KEY-----\nMIIEBODYhunter2\nmore\n-----END RSA PRIVATE KEY-----", "hunter2")]
     public void Redact_never_leaks_secret(string input, string secret)
     {
@@ -319,6 +333,74 @@ public class Tier2Tests : IDisposable
     [InlineData("certs/a.pfx")]
     [InlineData("certs/a.p12")]
     public void IsForbiddenFile_extra_names(string path) => Assert.True(SecretRedactor.IsForbiddenFile(path));
+
+    [Fact]
+    public async Task Redaction_happens_before_truncation()
+    {
+        var text = new string('a', 11_985) + "\n$pas" + "s = 'hunter2';\n";
+        var root = MakeSite(new() { ["views/layout.php"] = text });
+        var ai = new FakeChatAi(GoJson);
+        await Proposer(ai).ProposeAsync(ProjectScanner.Scan(root), "T", CancellationToken.None);
+        Assert.Contains("// [tro-ly-ai", ai.Prompts[0]);
+        Assert.DoesNotContain("$pas", ai.Prompts[0]);
+    }
+
+    [Theory]
+    [InlineData("a/.netrc")]
+    [InlineData(".pgpass")]
+    [InlineData("wp-config.php")]
+    public void IsForbiddenFile_more_names(string path) => Assert.True(SecretRedactor.IsForbiddenFile(path));
+
+    [Theory]
+    [InlineData("api/com0.go")]
+    [InlineData("api/LPT0.go")]
+    [InlineData("api/CONIN$.go")]
+    [InlineData("api/conout$.go")]
+    public async Task Endpoint_path_more_reserved_names_rejected(string path)
+    {
+        var json = GoJson.Replace("aitoken.go", path);
+        Assert.Null(await Proposer(new FakeChatAi(json)).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("python", "current_user.__init__.__globals__")]
+    [InlineData("python", "request.user.__class__")]
+    [InlineData("php", "$_ENV['x']")]
+    [InlineData("php", "$_SERVER")]
+    [InlineData("php", "$GLOBALS")]
+    [InlineData("php", "$_GET")]
+    [InlineData("php", "$_POST")]
+    [InlineData("php", "$_COOKIE")]
+    [InlineData("php", "$_REQUEST")]
+    [InlineData("php", "$_FILES")]
+    [InlineData("php", "$__x")]
+    [InlineData("csharp", "User.__x")]
+    [InlineData("node", "req.session.__proto__")]
+    public async Task Dunder_and_php_superglobals_rejected(string language, string expr)
+    {
+        var r = await Proposer(new FakeChatAi(KnownJson(language, user: expr))).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None);
+        Assert.NotNull(r);
+        Assert.Null(r!.UserIdExpr);
+    }
+
+    [Fact]
+    public async Task Unknown_language_registration_is_dropped_with_note()
+    {
+        var json = GoJson.Replace("\"registration\":null", "\"registration\":" + Reg("http.HandleFunc(\"/x\", f)"));
+        var r = await Proposer(new FakeChatAi(json)).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None);
+        Assert.NotNull(r);
+        Assert.Null(r!.Registration);
+        Assert.Contains(r.Notes, n => n.Contains("Ngon ngu khac: tu dang ky endpoint theo huong dan"));
+    }
+
+    [Fact]
+    public async Task Known_language_registration_is_saved_in_profile()
+    {
+        var r = await Proposer(new FakeChatAi(KnownJson("php", reg: Reg("require_once 'api/ai-token.php';")))).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None);
+        Assert.NotNull(r!.Registration);
+        var profile = Assert.Single(ProfileLoader.LoadAll(ProfilesDir));
+        Assert.Equal("require_once 'api/ai-token.php';", profile.DangKy!.Dong);
+    }
 
     [Fact]
     public async Task Config_like_files_are_not_sent_but_listed_in_tree()
