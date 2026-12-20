@@ -19,6 +19,12 @@ if grep -q '^POSTGRES_PASSWORD=change_this' .env; then
   sed -i.bak "s|^POSTGRES_PASSWORD=change_this.*|POSTGRES_PASSWORD=$(rand 24)|" .env && rm -f .env.bak
   echo "[OK] Da sinh POSTGRES_PASSWORD ngau nhien trong .env"
 fi
+# .env tạo từ bản cũ chưa có mật khẩu tài khoản chỉ đọc => thêm vào
+grep -q '^HOST_DB_READONLY_PASSWORD=' .env || echo "HOST_DB_READONLY_PASSWORD=change_this_readonly_password" >> .env
+if grep -q '^HOST_DB_READONLY_PASSWORD=change_this' .env; then
+  sed -i.bak "s|^HOST_DB_READONLY_PASSWORD=change_this.*|HOST_DB_READONLY_PASSWORD=$(rand 24)|" .env && rm -f .env.bak
+  echo "[OK] Da sinh HOST_DB_READONLY_PASSWORD ngau nhien trong .env"
+fi
 grep -q '^GEMINI_API_KEY=.\+' .env || echo "[CANH BAO] GEMINI_API_KEY trong .env dang trong: tro ly chay che do offline."
 
 docker compose up -d --build

@@ -1,0 +1,80 @@
+[
+  {
+    "name": "xem_lich_bao_tri",
+    "displayName": "Lịch bảo trì hệ thống",
+    "description": "Lịch bảo trì sắp tới và gần đây của các hệ thống (công khai cho khách).",
+    "sourceTable": "lich_bao_tri",
+    "allowedColumns": [
+      "he_thong",
+      "bat_dau",
+      "ket_thuc",
+      "noi_dung"
+    ],
+    "filterColumns": [
+      "he_thong"
+    ],
+    "userColumn": null,
+    "keywords": [
+      "lịch bảo trì",
+      "bảo trì hệ thống",
+      "maintenance",
+      "tạm ngừng dịch vụ"
+    ],
+    "visibility": "public",
+    "departmentCode": null
+  },
+  {
+    "name": "phieu_ho_tro_cua_toi",
+    "displayName": "Phiếu hỗ trợ tôi phụ trách",
+    "description": "Các phiếu hỗ trợ kỹ thuật mà nhân viên đang hỏi được giao phụ trách.",
+    "sourceTable": "phieu_ho_tro",
+    "allowedColumns": [
+      "ma_phieu",
+      "tieu_de",
+      "trang_thai",
+      "muc_uu_tien",
+      "ten_khach_hang",
+      "cap_nhat_luc"
+    ],
+    "filterColumns": [
+      "trang_thai",
+      "muc_uu_tien"
+    ],
+    "userColumn": "nhan_vien_phu_trach",
+    "keywords": [
+      "phiếu hỗ trợ của tôi",
+      "phiếu hỗ trợ",
+      "phiếu tôi phụ trách",
+      "my tickets"
+    ],
+    "visibility": "internal_dept",
+    "departmentCode": "ky-thuat"
+  },
+  {
+    "name": "hop_dong_cua_toi",
+    "displayName": "Hợp đồng tôi phụ trách",
+    "description": "Hợp đồng khách hàng do nhân viên kinh doanh đang hỏi phụ trách, kèm ngày hết hạn.",
+    "sourceTable": "hop_dong",
+    "allowedColumns": [
+      "ma_hop_dong",
+      "ten_khach_hang",
+      "goi_dich_vu",
+      "gia_tri_vnd",
+      "ngay_het_han",
+      "trang_thai"
+    ],
+    "filterColumns": [
+      "trang_thai",
+      "ten_khach_hang"
+    ],
+    "userColumn": "nhan_vien_kinh_doanh",
+    "keywords": [
+      "hợp đồng của tôi",
+      "hợp đồng sắp hết hạn",
+      "hợp đồng tôi phụ trách",
+      "my contracts"
+    ],
+    "visibility": "internal_dept",
+    "departmentCode": "kinh-doanh"
+  }
+]

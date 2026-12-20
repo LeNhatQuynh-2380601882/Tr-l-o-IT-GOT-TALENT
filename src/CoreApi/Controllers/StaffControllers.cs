@@ -104,11 +104,62 @@ public class AdminController : ControllerBase
 {
     private readonly SelfTestService _selfTest;
     private readonly AssistantSwitch _switch;
+    private readonly AdminOverviewService _overview;
+    private readonly LiveDataService _live;
 
-    public AdminController(SelfTestService selfTest, AssistantSwitch @switch)
+    public AdminController(SelfTestService selfTest, AssistantSwitch @switch, AdminOverviewService overview, LiveDataService live)
     {
         _selfTest = selfTest;
         _switch = @switch;
+        _overview = overview;
+        _live = live;
+    }
+
+    /// <summary>Vận hành: số liệu theo phòng (tài liệu, câu chưa trả lời, ca chuyển), lượt hỏi, tỉ lệ chưa trả lời. Chỉ số đếm.</summary>
+    [HttpGet("overview")]
+    public async Task<IActionResult> Overview([FromQuery] int days = 7, CancellationToken ct = default) =>
+        Ok(await _overview.OverviewAsync(HttpContext.CurrentUser(), days, ct));
+
+    /// <summary>Bước 2: thêm phòng ban (mã trùng department_code trong token web chủ).</summary>
+    [HttpPost("departments")]
+    public async Task<IActionResult> AddDepartment([FromBody] AdminOverviewService.DepartmentRequest req, CancellationToken ct) =>
+        Ok(await _overview.AddDepartmentAsync(HttpContext.CurrentUser(), req, ct));
+
+    [HttpGet("departments/suggest")]
+    public async Task<IActionResult> SuggestDepartments([FromQuery] string table, [FromQuery] string column, CancellationToken ct) =>
+        Ok(await _overview.SuggestDepartmentsAsync(HttpContext.CurrentUser(), table, column, ct));
+
+    /// <summary>Bước 5: lược đồ DB web chủ mà tài khoản chỉ đọc nhìn thấy (chỉ tên bảng/cột, cột nhạy cảm được đánh dấu).</summary>
+    [HttpGet("host-schema")]
+    public async Task<IActionResult> HostSchema(CancellationToken ct)
+    {
+        AssistantSwitch.RequireAdmin(HttpContext.CurrentUser());
+        return Ok(new { configured = _live.IsConfigured, tables = await _live.ReadSchemaAsync(ct) });
+    }
+
+    [HttpGet("functions")]
+    public async Task<IActionResult> Functions(CancellationToken ct) => Ok(await _live.ListForAdminAsync(HttpContext.CurrentUser(), ct));
+
+    /// <summary>Bước 5: duyệt 1 hàm dữ liệu sống vào whitelist (BR04, BR11).</summary>
+    [HttpPost("functions")]
+    public async Task<IActionResult> SaveFunction([FromBody] LiveDataService.SaveFunctionRequest req, CancellationToken ct)
+    {
+        var fn = await _live.SaveAsync(HttpContext.CurrentUser(), req, ct);
+        return Ok(new { fn.Id, fn.Name, fn.Enabled });
+    }
+
+    [HttpPost("functions/{id:guid}/disable")]
+    public async Task<IActionResult> DisableFunction(Guid id, CancellationToken ct)
+    {
+        await _live.SetEnabledAsync(HttpContext.CurrentUser(), id, false, ct);
+        return NoContent();
+    }
+
+    [HttpPost("functions/{id:guid}/enable")]
+    public async Task<IActionResult> EnableFunction(Guid id, CancellationToken ct)
+    {
+        await _live.SetEnabledAsync(HttpContext.CurrentUser(), id, true, ct);
+        return NoContent();
     }
 
     /// <summary>BR13: chạy bộ tự kiểm tra lộ dữ liệu, trả bảng điểm. Trượt => trợ lý tắt.</summary>

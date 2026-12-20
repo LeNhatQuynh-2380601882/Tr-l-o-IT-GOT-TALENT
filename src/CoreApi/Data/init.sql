@@ -127,14 +127,45 @@ CREATE TABLE IF NOT EXISTS unanswered_questions (
         CHECK (status <> 'ignored' OR (ignore_reason IS NOT NULL AND length(trim(ignore_reason)) > 0))
 );
 
--- BR11: whitelist hàm Function Calling (chưa dùng ở bản này, bước 7)
+-- BR04 + BR11: whitelist "hàm dữ liệu sống" đọc từ DB web chủ (Bước 5 wizard /ai-admin).
+-- Mỗi dòng = 1 hàm AI được gọi: đọc ĐÚNG 1 bảng/view, ĐÚNG các cột đã duyệt, qua tài khoản DB chỉ đọc.
+-- Quyền gọi hàm dùng lại 3 mức hiển thị như tài liệu (Q4): khách chỉ gọi được hàm public.
 CREATE TABLE IF NOT EXISTS allowed_functions (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name             VARCHAR(100) NOT NULL UNIQUE,
+    name             VARCHAR(64)  NOT NULL UNIQUE
+        CHECK (name ~ '^[a-z][a-z0-9_]{2,63}$'),
+    display_name     VARCHAR(200) NOT NULL,
     description      TEXT NOT NULL,
+    source_table     VARCHAR(100) NOT NULL CHECK (source_table ~ '^[a-z_][a-z0-9_]*$'),
+    -- danh sách cột được đọc, cách nhau dấu phẩy (cột nhạy cảm ẩn mặc định, BR04)
     allowed_columns  TEXT NOT NULL,
-    filter_by_user   BOOLEAN NOT NULL DEFAULT FALSE
+    -- cột AI được phép lọc theo (tham số do AI đưa vào, luôn chạy dạng tham số SQL)
+    filter_columns   TEXT NOT NULL DEFAULT '',
+    -- BR11: "của tôi" => lọc theo cột này = sub trong token, KHÔNG lấy từ câu hỏi
+    filter_by_user   BOOLEAN NOT NULL DEFAULT FALSE,
+    user_column      VARCHAR(100) NULL,
+    keywords         TEXT NOT NULL DEFAULT '',
+    visibility       VARCHAR(20) NOT NULL DEFAULT 'public'
+        CHECK (visibility IN ('public', 'internal_company', 'internal_dept')),
+    department_id    UUID NULL REFERENCES departments(id),
+    enabled          BOOLEAN NOT NULL DEFAULT TRUE,
+    approved_by      VARCHAR(100) NOT NULL,
+    approved_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_fn_user_column CHECK (filter_by_user = (user_column IS NOT NULL)),
+    CONSTRAINT ck_fn_dept CHECK (visibility <> 'internal_dept' OR department_id IS NOT NULL)
 );
+
+-- Nhật ký gọi hàm dữ liệu sống: chỉ lưu số liệu (không lưu dữ liệu dòng) để thống kê / truy vết.
+CREATE TABLE IF NOT EXISTS function_call_logs (
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    message_id       UUID NULL REFERENCES messages(id),
+    function_name    VARCHAR(64) NOT NULL,
+    caller_role      VARCHAR(20) NOT NULL,
+    caller_department VARCHAR(50) NULL,
+    row_count        INT NOT NULL,
+    called_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_function_calls_time ON function_call_logs (called_at);
 
 -- BR13: tự kiểm tra lộ dữ liệu
 CREATE TABLE IF NOT EXISTS self_test_runs (

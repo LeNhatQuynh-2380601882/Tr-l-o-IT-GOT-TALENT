@@ -46,6 +46,8 @@ builder.Services.AddHttpClient<GeminiClient>();
 builder.Services.AddScoped<IAiClient>(sp => sp.GetRequiredService<GeminiClient>());
 builder.Services.AddScoped<QuestionAnalyzer>();
 builder.Services.AddScoped<DocumentSearchService>();
+builder.Services.AddScoped<LiveDataService>();
+builder.Services.AddScoped<AdminOverviewService>();
 builder.Services.AddScoped<AssistantSwitch>();
 builder.Services.AddScoped<ChatService>();
 builder.Services.AddScoped<DocumentWorkflowService>();
@@ -88,6 +90,18 @@ if (options.SeedSampleData && !string.IsNullOrEmpty(options.SampleDataPath))
         {
             var n = await DbSeeder.SeedAsync(db, options.SampleDataPath, TimeProvider.System);
             if (n > 0) app.Logger.LogInformation("Đã nạp {Count} tài liệu mẫu", n);
+            // BR11: whitelist hàm dữ liệu sống mẫu (chỉ khi đã cấu hình DB web chủ chỉ đọc)
+            var live = scope.ServiceProvider.GetRequiredService<LiveDataService>();
+            var fnPath = options.FunctionSeedPath ?? Path.Combine(options.SampleDataPath, "host-demo", "ham-du-lieu-song.json");
+            try
+            {
+                var f = await live.SeedFromJsonAsync(fnPath, CancellationToken.None);
+                if (f > 0) app.Logger.LogInformation("Đã nạp {Count} hàm dữ liệu sống mẫu", f);
+            }
+            catch (Npgsql.NpgsqlException ex)
+            {
+                app.Logger.LogWarning("Chưa kết nối được DB web chủ ({Message}); bỏ qua whitelist mẫu.", ex.Message);
+            }
             break;
         }
         catch (Exception ex) when (attempt < 10 && ex is Npgsql.NpgsqlException or InvalidOperationException)

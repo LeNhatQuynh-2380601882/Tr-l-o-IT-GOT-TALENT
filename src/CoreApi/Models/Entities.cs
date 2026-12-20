@@ -162,3 +162,38 @@ public class AssistantSettings
     public DateTimeOffset UpdatedAt { get; set; }
     public string? UpdatedBy { get; set; }
 }
+
+/// <summary>BR04 + BR11: 1 hàm dữ liệu sống đã duyệt ở Bước 5 wizard (đọc 1 bảng/view của DB web chủ).</summary>
+public class AllowedFunction
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string SourceTable { get; set; } = "";
+    public string AllowedColumns { get; set; } = "";
+    public string FilterColumns { get; set; } = "";
+    public bool FilterByUser { get; set; }
+    public string? UserColumn { get; set; }
+    public string Keywords { get; set; } = "";
+    public string Visibility { get; set; } = Models.Visibility.Public;
+    public Guid? DepartmentId { get; set; }
+    public Department? Department { get; set; }
+    public bool Enabled { get; set; } = true;
+    public string ApprovedBy { get; set; } = "";
+    public DateTimeOffset ApprovedAt { get; set; }
+
+    public static List<string> SplitList(string csv) =>
+        csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
+}
+
+public class FunctionCallLog
+{
+    public Guid Id { get; set; }
+    public Guid? MessageId { get; set; }
+    public string FunctionName { get; set; } = "";
+    public string CallerRole { get; set; } = "";
+    public string? CallerDepartment { get; set; }
+    public int RowCount { get; set; }
+    public DateTimeOffset CalledAt { get; set; }
+}

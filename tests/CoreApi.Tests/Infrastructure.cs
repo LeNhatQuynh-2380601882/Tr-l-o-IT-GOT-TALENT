@@ -31,7 +31,7 @@ public static class PostgresServer
     private static string? _adminConnection;
     private static PostgreSqlContainer? _container;
 
-    public static async Task<string> CreateDatabaseAsync()
+    private static async Task EnsureServerAsync()
     {
         await Lock.WaitAsync();
         try
@@ -49,7 +49,11 @@ public static class PostgresServer
             }
         }
         finally { Lock.Release(); }
+    }
 
+    public static async Task<string> CreateDatabaseAsync()
+    {
+        await EnsureServerAsync();
         var name = "t_" + Guid.NewGuid().ToString("N")[..16];
         await using (var admin = new NpgsqlConnection(_adminConnection))
         {
@@ -66,6 +70,51 @@ public static class PostgresServer
         }
         return cs;
     }
+
+    /// <summary>
+    /// DB web chủ giả lập (sample-data/host-demo/web-chu-demo.sql) + tài khoản CHỈ ĐỌC riêng cho DB này,
+    /// giống script docker/postgres-init/20-web-chu-demo.sh. Trả về chuỗi kết nối bằng tài khoản chỉ đọc.
+    /// </summary>
+    public static async Task<string> CreateHostDatabaseAsync()
+    {
+        await EnsureServerAsync();
+        var suffix = Guid.NewGuid().ToString("N")[..12];
+        var db = "h_" + suffix;
+        var role = "ro_" + suffix;
+        var password = "pw_" + Guid.NewGuid().ToString("N");
+        await using (var admin = new NpgsqlConnection(_adminConnection))
+        {
+            await admin.OpenAsync();
+            await using var create = new NpgsqlCommand($"CREATE DATABASE {db}", admin);
+            await create.ExecuteNonQueryAsync();
+        }
+        var ownerCs = new NpgsqlConnectionStringBuilder(_adminConnection) { Database = db, Pooling = false }.ConnectionString;
+        await using (var conn = new NpgsqlConnection(ownerCs))
+        {
+            await conn.OpenAsync();
+            await using (var init = new NpgsqlCommand(await File.ReadAllTextAsync(Paths.HostDemoSql), conn))
+                await init.ExecuteNonQueryAsync();
+            await using var grants = new NpgsqlCommand($"""
+                CREATE ROLE {role} WITH LOGIN PASSWORD '{password}';
+                ALTER ROLE {role} SET default_transaction_read_only = on;
+                GRANT CONNECT ON DATABASE {db} TO {role};
+                GRANT USAGE ON SCHEMA public TO {role};
+                GRANT SELECT ON ALL TABLES IN SCHEMA public TO {role};
+                """, conn);
+            await grants.ExecuteNonQueryAsync();
+        }
+        return new NpgsqlConnectionStringBuilder(_adminConnection)
+        {
+            Database = db, Username = role, Password = password, Pooling = false
+        }.ConnectionString;
+    }
+
+    /// <summary>Chuỗi kết nối chủ DB (toàn quyền) của DB web chủ, để test kiểm tra dữ liệu không bị đổi.</summary>
+    public static string OwnerOf(string readOnlyConnection)
+    {
+        var ro = new NpgsqlConnectionStringBuilder(readOnlyConnection);
+        return new NpgsqlConnectionStringBuilder(_adminConnection) { Database = ro.Database, Pooling = false }.ConnectionString;
+    }
 }
 
 public static class Paths
@@ -74,6 +123,7 @@ public static class Paths
     public static string InitSql => Path.Combine(RepoRoot, "src", "CoreApi", "Data", "init.sql");
     public static string SampleData => Path.Combine(RepoRoot, "sample-data");
     public static string SelfTestCsv => Path.Combine(SampleData, "test-cases", "bo-40-cau-test.csv");
+    public static string HostDemoSql => Path.Combine(SampleData, "host-demo", "web-chu-demo.sql");
 
     private static string FindRoot()
     {
@@ -90,10 +140,22 @@ public sealed class FakeAi : IAiClient
     public List<string> Prompts { get; } = new();
     public Func<string, string, JsonNode?> Responder { get; set; } = (_, _) => null;
 
+    /// <summary>Kịch bản function calling giả: nhận (prompt, tools, invoke) và trả văn bản cuối như Gemini.</summary>
+    public Func<string, IReadOnlyList<AiTool>, Func<string, JsonObject, Task<JsonObject>>, Task<string?>> ToolResponder { get; set; }
+        = (_, _, _) => Task.FromResult<string?>(null);
+    public List<IReadOnlyList<AiTool>> ToolDeclarations { get; } = new();
+
     public Task<JsonNode?> GenerateJsonAsync(string systemInstruction, string userPrompt, CancellationToken ct)
     {
         lock (Prompts) Prompts.Add(systemInstruction + "\n" + userPrompt);
         return Task.FromResult(Responder(systemInstruction, userPrompt));
+    }
+
+    public Task<string?> GenerateWithToolsAsync(string systemInstruction, string userPrompt, IReadOnlyList<AiTool> tools,
+        Func<string, JsonObject, Task<JsonObject>> invoke, CancellationToken ct)
+    {
+        lock (Prompts) { Prompts.Add(systemInstruction + "\n" + userPrompt); ToolDeclarations.Add(tools); }
+        return ToolResponder(userPrompt, tools, invoke);
     }
 }
 
@@ -103,15 +165,20 @@ public sealed class TestApp : WebApplicationFactory<Program>
     public const string SigningKey = "test_signing_key_for_unit_tests_only_0123456789";
     public const string HostOrigin = "http://localhost:5090";
     public string ConnectionString { get; }
+    /// <summary>Chuỗi kết nối DB web chủ bằng tài khoản chỉ đọc (null = không bật dữ liệu sống).</summary>
+    public string? HostConnectionString { get; private init; }
     public FakeAi Ai { get; } = new();
     // Bắt đầu từ giờ thật để token JWT (hạn theo giờ thật) vẫn hợp lệ; test tự tua giờ khi cần
     public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow);
 
     private TestApp(string cs) => ConnectionString = cs;
 
-    public static async Task<TestApp> StartAsync(bool enableAssistant = true)
+    public static async Task<TestApp> StartAsync(bool enableAssistant = true, bool withHostDb = false)
     {
-        var app = new TestApp(await PostgresServer.CreateDatabaseAsync());
+        var app = new TestApp(await PostgresServer.CreateDatabaseAsync())
+        {
+            HostConnectionString = withHostDb ? await PostgresServer.CreateHostDatabaseAsync() : null
+        };
         _ = app.Server; // khởi động host => seed dữ liệu mẫu
         if (enableAssistant) await app.ForceEnableAssistantAsync();
         return app;
@@ -127,6 +194,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
         builder.UseSetting("SAMPLE_DATA_PATH", Paths.SampleData);
         builder.UseSetting("SELF_TEST_CSV", Paths.SelfTestCsv);
         builder.UseSetting("GEMINI_API_KEY", "");
+        builder.UseSetting("HOST_DB_CONNECTION", HostConnectionString ?? "");
         builder.ConfigureServices(s =>
         {
             s.RemoveAll<IHostedService>();

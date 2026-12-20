@@ -1,0 +1,3 @@
+# Script shell phai giu xuong dong LF de chay duoc trong container Linux (ke ca khi clone tren Windows)
+*.sh text eol=lf
+*.bat text eol=crlf

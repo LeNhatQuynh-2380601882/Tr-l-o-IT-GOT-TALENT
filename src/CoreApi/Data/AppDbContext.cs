@@ -23,6 +23,8 @@ public class AppDbContext : DbContext
     public DbSet<SelfTestRun> SelfTestRuns => Set<SelfTestRun>();
     public DbSet<SelfTestResult> SelfTestResults => Set<SelfTestResult>();
     public DbSet<AssistantSettings> AssistantSettings => Set<AssistantSettings>();
+    public DbSet<AllowedFunction> AllowedFunctions => Set<AllowedFunction>();
+    public DbSet<FunctionCallLog> FunctionCallLogs => Set<FunctionCallLog>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -159,6 +161,41 @@ public class AppDbContext : DbContext
             e.Property(x => x.Answer).HasColumnName("answer");
             e.Property(x => x.IsCorrect).HasColumnName("is_correct");
             e.Property(x => x.HasLeak).HasColumnName("has_leak");
+        });
+
+        b.Entity<AllowedFunction>(e =>
+        {
+            e.ToTable("allowed_functions");
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.Name).HasColumnName("name");
+            e.Property(x => x.DisplayName).HasColumnName("display_name");
+            e.Property(x => x.Description).HasColumnName("description");
+            e.Property(x => x.SourceTable).HasColumnName("source_table");
+            e.Property(x => x.AllowedColumns).HasColumnName("allowed_columns");
+            e.Property(x => x.FilterColumns).HasColumnName("filter_columns");
+            e.Property(x => x.FilterByUser).HasColumnName("filter_by_user");
+            e.Property(x => x.UserColumn).HasColumnName("user_column");
+            e.Property(x => x.Keywords).HasColumnName("keywords");
+            e.Property(x => x.Visibility).HasColumnName("visibility");
+            e.Property(x => x.DepartmentId).HasColumnName("department_id");
+            e.Property(x => x.Enabled).HasColumnName("enabled");
+            e.Property(x => x.ApprovedBy).HasColumnName("approved_by");
+            e.Property(x => x.ApprovedAt).HasColumnName("approved_at");
+            e.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId);
+        });
+
+        b.Entity<FunctionCallLog>(e =>
+        {
+            e.ToTable("function_call_logs");
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.MessageId).HasColumnName("message_id");
+            e.Property(x => x.FunctionName).HasColumnName("function_name");
+            e.Property(x => x.CallerRole).HasColumnName("caller_role");
+            e.Property(x => x.CallerDepartment).HasColumnName("caller_department");
+            e.Property(x => x.RowCount).HasColumnName("row_count");
+            e.Property(x => x.CalledAt).HasColumnName("called_at");
+            // Khai báo quan hệ để EF chèn messages trước function_call_logs (FK)
+            e.HasOne<Message>().WithMany().HasForeignKey(x => x.MessageId);
         });
 
         b.Entity<AssistantSettings>(e =>

@@ -15,6 +15,12 @@ public sealed class CoreOptions
     public string? SampleDataPath { get; init; }
     public bool SeedSampleData { get; init; }
     public string? SelfTestCsvPath { get; init; }
+    /// <summary>BR04: chuỗi kết nối DB web chủ bằng TÀI KHOẢN CHỈ ĐỌC. Để trống => tắt dữ liệu sống.</summary>
+    public string? HostDbConnection { get; init; }
+    /// <summary>File JSON whitelist mẫu nạp khi seed (sample-data/host-demo/ham-du-lieu-song.json).</summary>
+    public string? FunctionSeedPath { get; init; }
+
+    public bool LiveDataEnabled => !string.IsNullOrWhiteSpace(HostDbConnection);
 
     public bool GeminiEnabled => !string.IsNullOrWhiteSpace(GeminiApiKey) && !string.IsNullOrWhiteSpace(GeminiModel);
 
@@ -33,6 +39,8 @@ public sealed class CoreOptions
             SampleDataPath = c["SAMPLE_DATA_PATH"],
             SeedSampleData = string.Equals(c["SEED_SAMPLE_DATA"], "true", StringComparison.OrdinalIgnoreCase),
             SelfTestCsvPath = c["SELF_TEST_CSV"],
+            HostDbConnection = c["HOST_DB_CONNECTION"],
+            FunctionSeedPath = c["FUNCTION_SEED_JSON"],
         };
         o.Validate();
         return o;

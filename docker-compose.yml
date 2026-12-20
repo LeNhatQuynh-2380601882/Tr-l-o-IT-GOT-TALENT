@@ -1,4 +1,6 @@
 # Chạy toàn bộ: PostgreSQL 16 + lõi AI (cổng 5080) + web chủ giả lập (cổng 5090).
+# Cùng container PostgreSQL có thêm DB "web_chu_demo" của web chủ giả lập; lõi chỉ đọc DB đó
+# bằng tài khoản ai_readonly (BR04). Đổi sang DB web chủ thật: sửa HOST_DB_CONNECTION.
 # Bí mật chỉ nằm trong .env (không commit). JWT_SIGNING_KEY KHÔNG có giá trị mặc định: thiếu là không chạy.
 services:
   postgres:
@@ -9,11 +11,15 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-tro_ly_ai}
       POSTGRES_USER: ${POSTGRES_USER:-ai_core}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Thieu POSTGRES_PASSWORD trong .env}
+      HOST_DB_READONLY_PASSWORD: ${HOST_DB_READONLY_PASSWORD:?Thieu HOST_DB_READONLY_PASSWORD trong .env}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./src/CoreApi/Data/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      # DB web chủ giả lập + tài khoản chỉ đọc (chạy 1 lần khi tạo volume)
+      - ./docker/postgres-init/20-web-chu-demo.sh:/docker-entrypoint-initdb.d/20-web-chu-demo.sh:ro
+      - ./sample-data/host-demo:/host-demo:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ai_core} -d ${POSTGRES_DB:-tro_ly_ai}"]
       interval: 5s
@@ -38,6 +44,8 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
       SEED_SAMPLE_DATA: ${SEED_SAMPLE_DATA:-true}
+      # BR04: DB web chủ đọc bằng tài khoản CHỈ ĐỌC. Để trống => tắt dữ liệu sống.
+      HOST_DB_CONNECTION: ${HOST_DB_CONNECTION:-Host=postgres;Port=5432;Database=web_chu_demo;Username=ai_readonly;Password=${HOST_DB_READONLY_PASSWORD}}
     ports:
       - "${CORE_PORT:-5080}:8080"
 
