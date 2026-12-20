@@ -250,6 +250,14 @@ public class OpenAiClientTests
     }
 
     [Fact]
+    public void Options_malformed_url_does_not_leak()
+    {
+        var name = Opts(("AI_BASE_URL", "not a url key=abc"), ("AI_MODEL", "m")).AiProviderName;
+        Assert.Equal("dịch vụ AI bên ngoài", name);
+        Assert.DoesNotContain("abc", name);
+    }
+
+    [Fact]
     public void Options_offline_has_no_provider()
     {
         Assert.Null(Opts().AiProviderName);

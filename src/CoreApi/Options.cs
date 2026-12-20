@@ -40,7 +40,7 @@ public sealed class CoreOptions
             if (!AiCompatEnabled) return GeminiEnabled ? "Google Gemini" : null;
             var url = AiBaseUrl!.Trim();
             if (url.Contains("11434")) return "Ollama (chạy trên máy)";
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return url;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return "dịch vụ AI bên ngoài";
             var host = uri.Host.ToLowerInvariant();
             return host switch
             {

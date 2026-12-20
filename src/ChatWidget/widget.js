@@ -89,7 +89,7 @@
   head.appendChild(el("b", "", "Trợ lý AI"));
   var mode = el("div", "tla-mode", "Bạn đang trò chuyện với trợ lý AI, không phải nhân viên."); // BR08
   head.appendChild(mode);
-  var note = el("div", "tla-note", "Câu hỏi được xử lý bằng dịch vụ AI (Google Gemini) đặt ở nước ngoài. Đừng nhập thông tin cá nhân."); // BR09
+  var note = el("div", "tla-note", "Câu hỏi được xử lý bằng trợ lý AI. Đừng nhập thông tin cá nhân."); // BR09
   var list = el("div", "tla-list");
   list.setAttribute("aria-live", "polite");
   var form = el("form", "tla-form");
