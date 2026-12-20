@@ -274,26 +274,12 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
             ? v.GetString()!.Trim()
             : null;
 
-    // moi bien PHP bat dau $_ ngoai $_SESSION, va $GLOBALS
-    private static readonly Regex PhpDangerousVar = new(@"\$(?:_(?!SESSION\b)\w*|GLOBALS\b)", RegexOptions.CultureInvariant);
-
-    private static readonly Dictionary<string, Regex> ExprWhitelist = new()
-    {
-        ["php"] = new(@"^(\$_SESSION(\[['""][\w-]+['""]\])+|\$\w+(->\w+)*)$", RegexOptions.CultureInvariant),
-        ["csharp"] = new(@"^(User|HttpContext\.User)\.[\w.]+(\([\w.]*\))?$", RegexOptions.CultureInvariant),
-        ["python"] = new(@"^(session\[['""][\w-]+['""]\]|current_user(\.\w+)+|request\.user(\.\w+)+|session\.get\(['""][\w-]+['""]\))$", RegexOptions.CultureInvariant),
-        ["node"] = new(@"^req\.(session|user)(\.\w+)+$", RegexOptions.CultureInvariant),
-    };
-
     /// <summary>Bieu thuc di vao ma sinh ra: khong an toan (; ` xuong dong, qua dai, ngoai whitelist) -> null kem ghi chu.</summary>
     private static string? SafeExpr(JsonElement obj, string name, string language, List<string> notes)
     {
         var s = Str(obj, name);
         if (s is null) return null;
-        var ok = s.Length <= 200 && !s.Any(c => char.IsControl(c) || c is ';' or '`') && !s.Contains("__");
-        if (ok && language == "php" && PhpDangerousVar.IsMatch(s)) ok = false;
-        if (ok && ExprWhitelist.TryGetValue(language, out var rx)) ok = rx.IsMatch(s);
-        if (ok) return s;
+        if (ExpressionSafety.IsSafe(s, language)) return s;
         notes.Add($"Bo {name} do AI de xuat vi khong theo hinh dang an toan cua {language}; se hoi nguoi dung.");
         return null;
     }
