@@ -308,6 +308,15 @@ public class Tier2Tests : IDisposable
     [InlineData("$a = 'AIzaSyhunter2abcdefghijklmnop';", "hunter2")]
     [InlineData("cs = \"Data Source=h;User ID=sa;Initial Catalog=x;Hunter2\"", "Hunter2")]
     [InlineData("x = 'User Id=sa;hunter2'", "hunter2")]
+    [InlineData("$db = new \\PDO(\n $dsn, 'u',\n 'hunter2');", "hunter2")]
+    [InlineData("$db = new \\mysqli(\n 'h', 'u',\n 'hunter2');", "hunter2")]
+    [InlineData("$db = new PDO\n(\n $dsn, 'u',\n 'hunter2');", "hunter2")]
+    [InlineData("$db = new \\PDO\n(\n 'hunter2');", "hunter2")]
+    [InlineData("$db = Db::connect(\n 'h',\n 'hunter2');", "hunter2")]
+    [InlineData("c = pymysql.connect(host='h', user='u', x='hunter2')", "hunter2")]
+    [InlineData("c = psycopg2.connect(\n  'h',\n  'hunter2')", "hunter2")]
+    [InlineData("cs = \"Data Source = h;User ID = sa;Hunter2\"", "Hunter2")]
+    [InlineData("cs = 'User Id = sa;hunter2'", "hunter2")]
     [InlineData("-----BEGIN RSA PRIVATE KEY-----\nMIIEBODYhunter2\nmore\n-----END RSA PRIVATE KEY-----", "hunter2")]
     public void Redact_never_leaks_secret(string input, string secret)
     {
@@ -337,12 +346,12 @@ public class Tier2Tests : IDisposable
     [Fact]
     public async Task Redaction_happens_before_truncation()
     {
-        var text = new string('a', 11_985) + "\n$pas" + "s = 'hunter2';\n";
+        var text = new string('a', 11_997) + "$pass = 'hunter2';\n";
         var root = MakeSite(new() { ["views/layout.php"] = text });
         var ai = new FakeChatAi(GoJson);
         await Proposer(ai).ProposeAsync(ProjectScanner.Scan(root), "T", CancellationToken.None);
         Assert.Contains("// [tro-ly-ai", ai.Prompts[0]);
-        Assert.DoesNotContain("$pas", ai.Prompts[0]);
+        Assert.DoesNotContain("$pa", ai.Prompts[0]);
     }
 
     [Theory]
