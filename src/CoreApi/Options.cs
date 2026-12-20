@@ -32,6 +32,29 @@ public sealed class CoreOptions
 
     public bool AiCompatEnabled => !string.IsNullOrWhiteSpace(AiBaseUrl) && !string.IsNullOrWhiteSpace(AiModel);
 
+    /// <summary>Tên nguồn AI đang dùng để báo cho người dùng cuối; null khi chạy ngoại tuyến.</summary>
+    public string? AiProviderName
+    {
+        get
+        {
+            if (!AiCompatEnabled) return GeminiEnabled ? "Google Gemini" : null;
+            var url = AiBaseUrl!.Trim();
+            if (url.Contains("11434")) return "Ollama (chạy trên máy)";
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return url;
+            var host = uri.Host.ToLowerInvariant();
+            return host switch
+            {
+                "api.groq.com" => "Groq",
+                "openrouter.ai" => "OpenRouter",
+                "generativelanguage.googleapis.com" => "Google Gemini",
+                _ => host,
+            };
+        }
+    }
+
+    /// <summary>AI chạy trên máy chủ nội bộ (Ollama): câu hỏi không rời khỏi máy.</summary>
+    public bool AiRunsLocally => AiCompatEnabled && AiBaseUrl!.Contains("11434");
+
     public static CoreOptions FromConfiguration(IConfiguration c)
     {
         var o = new CoreOptions

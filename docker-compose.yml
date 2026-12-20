@@ -44,9 +44,15 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5090}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
       SEED_SAMPLE_DATA: ${SEED_SAMPLE_DATA:-true}
       # BR04: DB web chủ đọc bằng tài khoản CHỈ ĐỌC. Để trống => tắt dữ liệu sống.
       HOST_DB_CONNECTION: ${HOST_DB_CONNECTION:-Host=postgres;Port=5432;Database=web_chu_demo;Username=ai_readonly;Password=${HOST_DB_READONLY_PASSWORD}}
+    # Cho lõi gọi Ollama chạy trên máy chủ (http://host.docker.internal:11434/v1)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "${CORE_PORT:-5080}:8080"
 

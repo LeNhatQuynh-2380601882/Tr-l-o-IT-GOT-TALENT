@@ -50,7 +50,12 @@ builder.Services.AddCors(o => o.AddPolicy("HostOnly", p =>
 }));
 
 builder.Services.AddHttpClient<GeminiClient>();
-builder.Services.AddScoped<IAiClient>(sp => sp.GetRequiredService<GeminiClient>());
+builder.Services.AddHttpClient<OpenAiCompatibleClient>();
+// Nguồn AI chọn theo .env: AI_BASE_URL + AI_MODEL (chuẩn OpenAI) ưu tiên hơn GEMINI_* kiểu cũ.
+if (options.AiCompatEnabled)
+    builder.Services.AddScoped<IAiClient>(sp => sp.GetRequiredService<OpenAiCompatibleClient>());
+else
+    builder.Services.AddScoped<IAiClient>(sp => sp.GetRequiredService<GeminiClient>());
 builder.Services.AddScoped<QuestionAnalyzer>();
 builder.Services.AddScoped<DocumentSearchService>();
 builder.Services.AddScoped<LiveDataService>();

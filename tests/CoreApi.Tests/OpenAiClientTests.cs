@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using CoreApi;
 using CoreApi.Services;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -205,5 +206,52 @@ public class OpenAiClientTests
         }
         var tools = new[] { new AiTool("f", "d", Array.Empty<string>()) };
         Assert.Null(await Make(h2).GenerateWithToolsAsync("s", "u", tools, (_, _) => Task.FromResult(new JsonObject()), CancellationToken.None));
+    }
+
+    private static CoreOptions Opts(params (string, string)[] kv)
+    {
+        var d = new Dictionary<string, string?>
+        {
+            ["DB_CONNECTION"] = "Host=x;Database=x",
+            ["JWT_SIGNING_KEY"] = new string('k', 40),
+        };
+        foreach (var (k, v) in kv) d[k] = v;
+        return CoreOptions.FromConfiguration(new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(d).Build());
+    }
+
+    [Fact]
+    public void Options_prefer_ai_compat_over_gemini()
+    {
+        var o = Opts(("AI_BASE_URL", "https://api.groq.com/openai/v1"), ("AI_MODEL", "llama-3.3-70b"),
+            ("GEMINI_API_KEY", "g"), ("GEMINI_MODEL", "gemini-x"));
+        Assert.True(o.AiCompatEnabled);
+        Assert.Equal("Groq", o.AiProviderName);
+        Assert.False(o.AiRunsLocally);
+    }
+
+    [Fact]
+    public void Options_legacy_gemini_only()
+    {
+        var o = Opts(("GEMINI_API_KEY", "g"), ("GEMINI_MODEL", "gemini-x"));
+        Assert.False(o.AiCompatEnabled);
+        Assert.True(o.GeminiEnabled);
+        Assert.Equal("Google Gemini", o.AiProviderName);
+    }
+
+    [Fact]
+    public void Options_provider_names_by_host()
+    {
+        Assert.Equal("OpenRouter", Opts(("AI_BASE_URL", "https://openrouter.ai/api/v1"), ("AI_MODEL", "m")).AiProviderName);
+        Assert.Equal("Google Gemini", Opts(("AI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/"), ("AI_MODEL", "m")).AiProviderName);
+        Assert.Equal("example.org", Opts(("AI_BASE_URL", "https://example.org/v1"), ("AI_MODEL", "m")).AiProviderName);
+        var local = Opts(("AI_BASE_URL", "http://host.docker.internal:11434/v1"), ("AI_MODEL", "m"));
+        Assert.Equal("Ollama (chạy trên máy)", local.AiProviderName);
+        Assert.True(local.AiRunsLocally);
+    }
+
+    [Fact]
+    public void Options_offline_has_no_provider()
+    {
+        Assert.Null(Opts().AiProviderName);
     }
 }

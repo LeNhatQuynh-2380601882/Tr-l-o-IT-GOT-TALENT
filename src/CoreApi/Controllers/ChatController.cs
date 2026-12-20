@@ -18,13 +18,23 @@ public class ChatController : ControllerBase
     private readonly ChatService _chat;
     private readonly HandoffService _handoff;
     private readonly AssistantSwitch _switch;
+    private readonly CoreOptions _options;
 
-    public ChatController(ChatService chat, HandoffService handoff, AssistantSwitch @switch)
+    public ChatController(ChatService chat, HandoffService handoff, AssistantSwitch @switch, CoreOptions options)
     {
         _chat = chat;
         _handoff = handoff;
         _switch = @switch;
+        _options = options;
     }
+
+    /// <summary>BR09: câu báo cho người dùng biết câu hỏi được xử lý ở đâu, theo nguồn AI đang chạy.</summary>
+    private string PrivacyNotice() => _options.AiProviderName switch
+    {
+        null => "Trợ lý đang chạy ngoại tuyến: câu hỏi không gửi ra ngoài. Đừng nhập thông tin cá nhân.",
+        var name when _options.AiRunsLocally => $"Câu hỏi được xử lý bằng AI chạy trên máy chủ nội bộ ({name}). Đừng nhập thông tin cá nhân.",
+        var name => $"Câu hỏi được xử lý bằng dịch vụ AI ({name}) bên ngoài. Đừng nhập thông tin cá nhân.",
+    };
 
     /// <summary>Trạng thái để widget hiển thị (BR08: luôn báo đang trò chuyện với AI; BR09: lưu ý dịch vụ AI nước ngoài).</summary>
     [HttpGet("status")]
@@ -37,7 +47,7 @@ public class ChatController : ControllerBase
             role = user.Role,
             departmentCode = user.DepartmentCode,
             aiNotice = "Bạn đang trò chuyện với trợ lý AI, không phải nhân viên.",                  // BR08
-            privacyNotice = "Câu hỏi được xử lý bằng dịch vụ AI (Google Gemini) đặt ở nước ngoài. Đừng nhập thông tin cá nhân.", // BR09
+            privacyNotice = PrivacyNotice(), // BR09
         });
     }
 

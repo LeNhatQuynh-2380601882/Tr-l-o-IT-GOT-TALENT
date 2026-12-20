@@ -225,6 +225,12 @@
       })
       .catch(function () { addSystem("Không gửi được yêu cầu."); });
   });
+  // Lấy câu thông báo quyền riêng tư theo nguồn AI lõi đang dùng; lỗi thì giữ câu mặc định.
+  api("/api/chat/status")
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (s) { if (s && s.privacyNotice) note.textContent = s.privacyNotice; })
+    .catch(function () {});
+
   btn.addEventListener("click", function () {
     panel.classList.toggle("open");
     if (panel.classList.contains("open")) { refresh(); input.focus(); }
