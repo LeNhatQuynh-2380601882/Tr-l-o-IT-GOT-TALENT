@@ -7,6 +7,8 @@ public sealed class CoreOptions
 {
     public string DbConnection { get; init; } = "";
     public string JwtSigningKey { get; init; } = "";
+    /// <summary>JWT_SITE_KEYS: khóa ký riêng từng website (mã website -> khóa), chọn theo header kid. Khóa này không cấp được admin.</summary>
+    public IReadOnlyDictionary<string, string> JwtSiteKeys { get; init; } = new Dictionary<string, string>();
     public string JwtIssuer { get; init; } = "web-chu";
     public string JwtAudience { get; init; } = "tro-ly-ai";
     public string[] AllowedOrigins { get; init; } = Array.Empty<string>();
@@ -30,6 +32,7 @@ public sealed class CoreOptions
         {
             DbConnection = c["DB_CONNECTION"] ?? c.GetConnectionString("DefaultConnection") ?? "",
             JwtSigningKey = c["JWT_SIGNING_KEY"] ?? "",
+            JwtSiteKeys = CoreApi.Auth.SiteKeyPolicy.Parse(c["JWT_SITE_KEYS"]),
             JwtIssuer = c["JWT_ISSUER"] ?? "web-chu",
             JwtAudience = c["JWT_AUDIENCE"] ?? "tro-ly-ai",
             AllowedOrigins = (c["ALLOWED_ORIGINS"] ?? "")
@@ -55,5 +58,13 @@ public sealed class CoreOptions
             throw new InvalidOperationException("Thiếu JWT_SIGNING_KEY hoặc ngắn hơn 32 ký tự. Điền vào file .env.");
         if (JwtSigningKey.StartsWith("change_this", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("JWT_SIGNING_KEY vẫn là giá trị mẫu của .env.example. Hãy đổi thành chuỗi ngẫu nhiên.");
+        // Khóa website: mã không rỗng, khóa >= 32 byte (mã trùng đã bị chặn khi phân tích JWT_SITE_KEYS).
+        foreach (var (id, key) in JwtSiteKeys)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+                throw new InvalidOperationException("JWT_SITE_KEYS có mã website rỗng.");
+            if (System.Text.Encoding.UTF8.GetByteCount(key) < CoreApi.Auth.SiteKeyPolicy.MinKeyBytes)
+                throw new InvalidOperationException($"JWT_SITE_KEYS: khóa của website '{id}' ngắn hơn 32 ký tự.");
+        }
     }
 }

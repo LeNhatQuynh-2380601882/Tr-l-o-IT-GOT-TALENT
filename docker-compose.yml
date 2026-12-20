@@ -39,6 +39,7 @@ services:
       DB_CONNECTION: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tro_ly_ai};Username=${POSTGRES_USER:-ai_core};Password=${POSTGRES_PASSWORD}
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?Thieu JWT_SIGNING_KEY trong .env}
       JWT_ISSUER: ${JWT_ISSUER:-web-chu}
+      JWT_SITE_KEYS: ${JWT_SITE_KEYS:-}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-tro-ly-ai}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5090}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
