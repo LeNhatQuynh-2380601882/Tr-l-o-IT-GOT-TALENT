@@ -14,6 +14,10 @@ public sealed class CoreOptions
     public string[] AllowedOrigins { get; init; } = Array.Empty<string>();
     public string? GeminiApiKey { get; init; }
     public string GeminiModel { get; init; } = "";
+    /// <summary>AI_BASE_URL/AI_API_KEY/AI_MODEL: nguồn AI chuẩn OpenAI (Groq, OpenRouter, Ollama, Gemini bản OpenAI...). Khóa có thể để trống (Ollama).</summary>
+    public string? AiBaseUrl { get; init; }
+    public string? AiApiKey { get; init; }
+    public string AiModel { get; init; } = "";
     public string? SampleDataPath { get; init; }
     public bool SeedSampleData { get; init; }
     public string? SelfTestCsvPath { get; init; }
@@ -25,6 +29,8 @@ public sealed class CoreOptions
     public bool LiveDataEnabled => !string.IsNullOrWhiteSpace(HostDbConnection);
 
     public bool GeminiEnabled => !string.IsNullOrWhiteSpace(GeminiApiKey) && !string.IsNullOrWhiteSpace(GeminiModel);
+
+    public bool AiCompatEnabled => !string.IsNullOrWhiteSpace(AiBaseUrl) && !string.IsNullOrWhiteSpace(AiModel);
 
     public static CoreOptions FromConfiguration(IConfiguration c)
     {
@@ -39,6 +45,9 @@ public sealed class CoreOptions
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             GeminiApiKey = c["GEMINI_API_KEY"],
             GeminiModel = c["GEMINI_MODEL"] ?? "",
+            AiBaseUrl = c["AI_BASE_URL"],
+            AiApiKey = c["AI_API_KEY"],
+            AiModel = c["AI_MODEL"] ?? "",
             SampleDataPath = c["SAMPLE_DATA_PATH"],
             SeedSampleData = string.Equals(c["SEED_SAMPLE_DATA"], "true", StringComparison.OrdinalIgnoreCase),
             SelfTestCsvPath = c["SELF_TEST_CSV"],

@@ -1,0 +1,209 @@
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
+using CoreApi;
+using CoreApi.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace CoreApi.Tests;
+
+/// <summary>OpenAiCompatibleClient: không cần DB, HttpClient chạy trên handler giả.</summary>
+public class OpenAiClientTests
+{
+    private sealed record Recorded(HttpRequestMessage Request, JsonNode? Body);
+
+    private sealed class FakeHandler : HttpMessageHandler
+    {
+        private readonly Queue<Func<HttpResponseMessage>> _replies = new();
+        public List<Recorded> Requests { get; } = new();
+
+        public FakeHandler Reply(HttpStatusCode status, string body)
+        {
+            _replies.Enqueue(() => new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+            return this;
+        }
+
+        public FakeHandler Throw(Exception ex)
+        {
+            _replies.Enqueue(() => throw ex);
+            return this;
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var text = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+            Requests.Add(new Recorded(request, text is null ? null : JsonNode.Parse(text)));
+            return _replies.Dequeue()();
+        }
+    }
+
+    private static OpenAiCompatibleClient Make(FakeHandler handler, string baseUrl = "https://api.example.test/v1/", string? key = "k")
+    {
+        var options = new CoreOptions { AiBaseUrl = baseUrl, AiApiKey = key, AiModel = "m1" };
+        return new OpenAiCompatibleClient(new HttpClient(handler), options, NullLogger<OpenAiCompatibleClient>.Instance);
+    }
+
+    private static string Content(string content) =>
+        new JsonObject { ["choices"] = new JsonArray { new JsonObject { ["message"] = new JsonObject { ["content"] = content } } } }.ToJsonString();
+
+    private static string ToolCall(string id, string name, string args) =>
+        new JsonObject
+        {
+            ["choices"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["message"] = new JsonObject
+                    {
+                        ["role"] = "assistant",
+                        ["content"] = null,
+                        ["tool_calls"] = new JsonArray
+                        {
+                            new JsonObject
+                            {
+                                ["id"] = id, ["type"] = "function",
+                                ["function"] = new JsonObject { ["name"] = name, ["arguments"] = args }
+                            }
+                        }
+                    }
+                }
+            }
+        }.ToJsonString();
+
+    [Fact]
+    public void IsEnabled_needs_base_url_and_model()
+    {
+        Assert.True(new CoreOptions { AiBaseUrl = "http://x/v1", AiModel = "m" }.AiCompatEnabled);
+        Assert.False(new CoreOptions { AiBaseUrl = "http://x/v1", AiModel = "" }.AiCompatEnabled);
+        Assert.False(new CoreOptions { AiBaseUrl = " ", AiModel = "m" }.AiCompatEnabled);
+    }
+
+    [Fact]
+    public async Task Json_reply_is_parsed()
+    {
+        var h = new FakeHandler().Reply(HttpStatusCode.OK, Content("{\"a\":1}"));
+        var result = await Make(h).GenerateJsonAsync("sys", "usr", CancellationToken.None);
+
+        Assert.Equal(1, result!["a"]!.GetValue<int>());
+        var r = Assert.Single(h.Requests);
+        Assert.Equal("https://api.example.test/v1/chat/completions", r.Request.RequestUri!.ToString());
+        Assert.Equal("Bearer k", r.Request.Headers.Authorization!.ToString());
+        Assert.Equal("m1", r.Body!["model"]!.GetValue<string>());
+        Assert.Equal("json_object", r.Body["response_format"]!["type"]!.GetValue<string>());
+        var msgs = r.Body["messages"]!.AsArray();
+        Assert.Equal(2, msgs.Count);
+        Assert.Equal("system", msgs[0]!["role"]!.GetValue<string>());
+        Assert.Equal("sys", msgs[0]!["content"]!.GetValue<string>());
+        Assert.Equal("user", msgs[1]!["role"]!.GetValue<string>());
+        Assert.Equal("usr", msgs[1]!["content"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Fenced_json_is_parsed()
+    {
+        var h = new FakeHandler().Reply(HttpStatusCode.OK, Content("```json\n{\"a\":2}\n```"));
+        var result = await Make(h).GenerateJsonAsync("s", "u", CancellationToken.None);
+        Assert.Equal(2, result!["a"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Retries_without_response_format_on_400()
+    {
+        var h = new FakeHandler().Reply(HttpStatusCode.BadRequest, "{\"error\":\"response_format unsupported\"}")
+            .Reply(HttpStatusCode.OK, Content("{\"a\":3}"));
+        var result = await Make(h).GenerateJsonAsync("s", "u", CancellationToken.None);
+
+        Assert.Equal(3, result!["a"]!.GetValue<int>());
+        Assert.Equal(2, h.Requests.Count);
+        Assert.NotNull(h.Requests[0].Body!["response_format"]);
+        Assert.Null(h.Requests[1].Body!["response_format"]);
+    }
+
+    [Fact]
+    public async Task No_key_sends_no_authorization_header()
+    {
+        var h = new FakeHandler().Reply(HttpStatusCode.OK, Content("{\"a\":1}"));
+        await Make(h, "http://host.docker.internal:11434/v1", key: null).GenerateJsonAsync("s", "u", CancellationToken.None);
+        Assert.Null(Assert.Single(h.Requests).Request.Headers.Authorization);
+    }
+
+    [Fact]
+    public async Task Tool_call_round_trip()
+    {
+        var h = new FakeHandler().Reply(HttpStatusCode.OK, ToolCall("c1", "f", "{\"x\":\"1\"}"))
+            .Reply(HttpStatusCode.OK, Content("ok"));
+        var calls = new List<(string Name, JsonObject Args)>();
+        var tools = new[] { new AiTool("f", "mo ta", new[] { "x" }) };
+
+        var text = await Make(h).GenerateWithToolsAsync("s", "u", tools, (n, a) =>
+        {
+            calls.Add((n, a));
+            return Task.FromResult(new JsonObject { ["rows"] = 1 });
+        }, CancellationToken.None);
+
+        Assert.Equal("ok", text);
+        var call = Assert.Single(calls);
+        Assert.Equal("f", call.Name);
+        Assert.Equal("1", call.Args["x"]!.GetValue<string>());
+
+        var first = h.Requests[0].Body!;
+        var fn = first["tools"]![0]!;
+        Assert.Equal("function", fn["type"]!.GetValue<string>());
+        Assert.Equal("f", fn["function"]!["name"]!.GetValue<string>());
+        Assert.Equal("object", fn["function"]!["parameters"]!["type"]!.GetValue<string>());
+        Assert.Equal("string", fn["function"]!["parameters"]!["properties"]!["x"]!["type"]!.GetValue<string>());
+
+        var msgs = h.Requests[1].Body!["messages"]!.AsArray();
+        var toolMsg = msgs.Last()!;
+        Assert.Equal("tool", toolMsg["role"]!.GetValue<string>());
+        Assert.Equal("c1", toolMsg["tool_call_id"]!.GetValue<string>());
+        Assert.Contains("assistant", msgs.Select(m => m!["role"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task Stops_offering_tools_after_3_rounds()
+    {
+        var h = new FakeHandler();
+        for (var i = 0; i < 3; i++) h.Reply(HttpStatusCode.OK, ToolCall($"c{i}", "f", "{}"));
+        h.Reply(HttpStatusCode.OK, Content("done"));
+        var tools = new[] { new AiTool("f", "d", Array.Empty<string>()) };
+
+        var text = await Make(h).GenerateWithToolsAsync("s", "u", tools, (_, _) => Task.FromResult(new JsonObject()), CancellationToken.None);
+
+        Assert.Equal("done", text);
+        Assert.Equal(4, h.Requests.Count);
+        for (var i = 0; i < 3; i++) Assert.NotNull(h.Requests[i].Body!["tools"]);
+        Assert.Null(h.Requests[3].Body!["tools"]);
+    }
+
+    [Theory]
+    [InlineData("429")]
+    [InlineData("500")]
+    [InlineData("timeout")]
+    [InlineData("notjson")]
+    public async Task Errors_return_null(string kind)
+    {
+        var h = new FakeHandler();
+        switch (kind)
+        {
+            case "429": h.Reply((HttpStatusCode)429, "{}"); break;
+            case "500": h.Reply(HttpStatusCode.InternalServerError, "{}"); break;
+            case "timeout": h.Throw(new TaskCanceledException("timeout")); break;
+            default: h.Reply(HttpStatusCode.OK, "<html>not json</html>"); break;
+        }
+        var client = Make(h);
+        Assert.Null(await client.GenerateJsonAsync("s", "u", CancellationToken.None));
+
+        var h2 = new FakeHandler();
+        switch (kind)
+        {
+            case "429": h2.Reply((HttpStatusCode)429, "{}"); break;
+            case "500": h2.Reply(HttpStatusCode.InternalServerError, "{}"); break;
+            case "timeout": h2.Throw(new TaskCanceledException("timeout")); break;
+            default: h2.Reply(HttpStatusCode.OK, "<html>not json</html>"); break;
+        }
+        var tools = new[] { new AiTool("f", "d", Array.Empty<string>()) };
+        Assert.Null(await Make(h2).GenerateWithToolsAsync("s", "u", tools, (_, _) => Task.FromResult(new JsonObject()), CancellationToken.None));
+    }
+}
