@@ -50,7 +50,8 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
 
     private static readonly string[] LayoutHints = { "layout", "base", "header", "footer", "master", "shared" };
     private static readonly string[] LoginHints = { "login", "auth", "session", "signin", "account", "user" };
-    private static readonly string[] ConfigHints = { "config", "db", "database", "settings", "connection" };
+    private static readonly Regex ExcludedPath = new(@"config|db|database|settings|secret|credential|connection",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly string[] EntryHints = { "route", "urls", "app", "main", "index", "program", "startup", "server", "wsgi", "manage" };
 
     public async Task<DetectionResult?> ProposeAsync(ProjectScan scan, string providerName, CancellationToken ct)
@@ -59,11 +60,12 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
         var candidates = PickCandidates(allowed);
 
         io.Info($"Khong nhan dien duoc bang ho so co san. Co the nho AI ({providerName}) de xuat.");
-        io.Info("Cac file se duoc gui (da che mat khau/khoa bi mat):");
+        io.Info("Cac file se duoc gui:");
         foreach (var c in candidates) io.Info("  - " + c.Rel);
         io.Info($"Kem theo cay thu muc (toi da {MaxTreeLines} dong, khong gom file bi mat).");
+        io.Info("Cac dong chua mat khau/khoa/chuoi ket noi se duoc an truoc khi gui.");
 
-        if (!io.ConfirmCo($"Gui cac file tren cho {providerName}?")) return null;
+        if (!io.ConfirmCo($"Gui cac file tren cho {providerName}? Cac dong chua mat khau/khoa/chuoi ket noi se duoc an truoc khi gui.")) return null;
 
         string? reply;
         try
@@ -81,7 +83,7 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
             return null;
         }
 
-        var result = Parse(reply, scan, out var reason);
+        var result = Parse(reply, scan, allowed, out var reason);
         if (result is null)
         {
             io.Warn("De xuat cua AI khong dung dinh dang hoac co duong dan khong an toan: " + reason);
@@ -99,7 +101,7 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
     private List<Candidate> PickCandidates(List<string> files)
     {
         return files
-            .Where(f => TextExtensions.Contains(Path.GetExtension(f)))
+            .Where(f => TextExtensions.Contains(Path.GetExtension(f)) && !ExcludedPath.IsMatch(f))
             .Select(f => new Candidate(f, Score(f)))
             .Where(c => c.Score > 0)
             .OrderByDescending(c => c.Score)
@@ -116,7 +118,6 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
         var score = 0;
         if (LayoutHints.Any(h => name.Contains(h))) score += 5;
         if (LoginHints.Any(h => name.Contains(h))) score += 4;
-        if (ConfigHints.Any(h => name == h || name.StartsWith(h))) score += 2;
         if (EntryHints.Any(h => name == h || name.StartsWith(h))) score += 3;
         if (LoginHints.Any(h => full.Contains("/" + h)) || full.Contains("controllers/")) score += 1;
         return score;
@@ -154,7 +155,7 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
 
     // ---------- doc va kiem tra de xuat ----------
 
-    private DetectionResult? Parse(string reply, ProjectScan scan, out string reason)
+    private DetectionResult? Parse(string reply, ProjectScan scan, List<string> allowed, out string reason)
     {
         reason = "";
         JsonElement root;
@@ -172,17 +173,20 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
 
         var language = NormalizeLanguage(Str(root, "language"));
         if (language is null) { reason = "thieu language."; return null; }
+        var known = KnownLanguages.Contains(language);
+        var allowedSet = new HashSet<string>(allowed, StringComparer.Ordinal);
+        var notes = new List<string> { "Do AI de xuat, can nguoi dung kiem tra." };
 
         string? layout = null;
         var layoutRaw = Str(root, "layout_file");
         if (layoutRaw is not null)
         {
-            layout = ExistingPath(layoutRaw, scan);
-            if (layout is null) { reason = "layout_file nam ngoai thu muc du an hoac khong ton tai."; return null; }
+            layout = ExistingPath(layoutRaw, allowedSet);
+            if (layout is null) { reason = "layout_file nam ngoai thu muc du an, khong ton tai hoac la file bi cam."; return null; }
         }
 
-        var endpointPath = RelativeNewPath(Str(root, "endpoint_path"));
-        if (endpointPath is null) { reason = "endpoint_path khong hop le."; return null; }
+        var endpointPath = SafeEndpointPath(Str(root, "endpoint_path"), language, scan);
+        if (endpointPath is null) { reason = "endpoint_path khong hop le (trung file co san, file bi cam, sai duoi file...)."; return null; }
         var endpointUrl = Str(root, "endpoint_url");
         if (endpointUrl is null || !endpointUrl.StartsWith('/') || endpointUrl.Length > 200 || endpointUrl.Any(char.IsControl))
         {
@@ -190,26 +194,30 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
             return null;
         }
 
-        var userId = Expr(root, "user_id_expr");
-        var role = Expr(root, "role_expr");
-        var department = Expr(root, "department_expr");
-        if (userId == "" || role == "" || department == "") { reason = "bieu thuc khong hop le."; return null; }
+        var userId = SafeExpr(root, "user_id_expr", language, notes);
+        var role = SafeExpr(root, "role_expr", language, notes);
+        var department = SafeExpr(root, "department_expr", language, notes);
 
         Registration? registration = null;
         if (root.TryGetProperty("registration", out var reg) && reg.ValueKind == JsonValueKind.Object)
         {
-            var regFile = ExistingPath(Str(reg, "file") ?? "", scan);
+            var regFile = ExistingPath(Str(reg, "file") ?? "", allowedSet);
             var regex = Str(reg, "insert_after_regex");
             var line = Str(reg, "line");
-            if (regFile is null || regex is null || line is null || !IsValidRegex(regex))
+            if (regFile is null || regex is null || line is null || !IsValidRegex(regex)
+                || regex.Any(char.IsControl) || line.Any(char.IsControl))
             {
                 reason = "registration khong hop le.";
                 return null;
             }
-            registration = new Registration(regFile, regex, line);
+            if (known && !IsSafeRegistrationLine(language, line, endpointPath))
+                notes.Add("Bo dong dang ky route do AI de xuat (khong theo hinh dang an toan), can nguoi dung them tay.");
+            else if (language == "csharp")
+                notes.Add("ASP.NET tu tim controller, khong can dong dang ky.");
+            else
+                registration = new Registration(regFile, regex, line);
         }
 
-        var known = KnownLanguages.Contains(language);
         var endpointCode = known ? null : Str(root, "endpoint_code");
         if (!known && string.IsNullOrWhiteSpace(endpointCode))
         {
@@ -217,7 +225,6 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
             return null;
         }
 
-        var notes = new List<string> { "Do AI de xuat, can nguoi dung kiem tra." };
         if (layout is null) notes.Add("AI khong chi ra file layout.");
 
         return new DetectionResult(
@@ -264,12 +271,80 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
             ? v.GetString()!.Trim()
             : null;
 
-    /// <summary>Bieu thuc di vao ma sinh ra: null neu vang, "" neu khong an toan (xuong dong, qua dai).</summary>
-    private static string? Expr(JsonElement obj, string name)
+    private static readonly Dictionary<string, Regex> ExprWhitelist = new()
+    {
+        ["php"] = new(@"^(\$_SESSION(\[['""][\w-]+['""]\])+|\$\w+(->\w+)*)$", RegexOptions.CultureInvariant),
+        ["csharp"] = new(@"^(User|HttpContext\.User)\.[\w.]+(\([\w.]*\))?$", RegexOptions.CultureInvariant),
+        ["python"] = new(@"^(session\[['""][\w-]+['""]\]|current_user(\.\w+)+|request\.user(\.\w+)+|session\.get\(['""][\w-]+['""]\))$", RegexOptions.CultureInvariant),
+        ["node"] = new(@"^req\.(session|user)(\.\w+)+$", RegexOptions.CultureInvariant),
+    };
+
+    /// <summary>Bieu thuc di vao ma sinh ra: khong an toan (; ` xuong dong, qua dai, ngoai whitelist) -> null kem ghi chu.</summary>
+    private static string? SafeExpr(JsonElement obj, string name, string language, List<string> notes)
     {
         var s = Str(obj, name);
         if (s is null) return null;
-        return s.Length > 200 || s.Any(char.IsControl) ? "" : s;
+        var ok = s.Length <= 200 && !s.Any(c => char.IsControl(c) || c is ';' or '`');
+        if (ok && ExprWhitelist.TryGetValue(language, out var rx)) ok = rx.IsMatch(s);
+        if (ok) return s;
+        notes.Add($"Bo {name} do AI de xuat vi khong theo hinh dang an toan cua {language}; se hoi nguoi dung.");
+        return null;
+    }
+
+    private static bool IsSafeRegistrationLine(string language, string line, string endpointPath)
+    {
+        var stem = Path.GetFileNameWithoutExtension(endpointPath);
+        var file = Path.GetFileName(endpointPath);
+        const string P = @"[\w./\-]+";
+        switch (language)
+        {
+            case "php":
+                return Regex.IsMatch(line, @"^(require|include)(_once)?[\s(]+['""]" + P + @"['""]\s*\)?\s*;?$")
+                       && line.Contains(file, StringComparison.OrdinalIgnoreCase);
+            case "node":
+                return Regex.IsMatch(line, @"^(app\.use\(\s*(['""][\w/.\-]*['""]\s*,\s*)?)?require\(\s*['""]" + P + @"['""]\s*\)\s*\)?\s*;?$")
+                       && line.Contains(stem, StringComparison.OrdinalIgnoreCase);
+            case "python":
+                return Regex.IsMatch(line, @"^(from [\w.]+ import [\w, ]+|import [\w.]+"
+                           + @"|path\(\s*['""][\w/.\-]*['""]\s*,\s*[\w.]+(\s*,\s*name\s*=\s*['""][\w\-]*['""])?\s*\)\s*,?"
+                           + @"|app\.register_blueprint\(\s*[\w.]+\s*\))$");
+            default:
+                return false; // csharp: controller tu duoc tim thay
+        }
+    }
+
+    private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    private static readonly Dictionary<string, string[]> LanguageExtensions = new()
+    {
+        ["php"] = new[] { ".php" },
+        ["csharp"] = new[] { ".cs" },
+        ["node"] = new[] { ".js", ".mjs", ".cjs", ".ts" },
+        ["python"] = new[] { ".py" },
+    };
+
+    /// <summary>File MOI do AI muon tao: khong de len file co san, khong vao thu muc/file an hay bi cam, dung duoi theo ngon ngu.</summary>
+    private static string? SafeEndpointPath(string? raw, string language, ProjectScan scan)
+    {
+        var p = RelativeSafe(raw);
+        if (p is null || p.IndexOfAny(new[] { '<', '>', '"', '|', '?', '*' }) >= 0) return null;
+        if (scan.Files.Contains(p, StringComparer.OrdinalIgnoreCase)) return null;
+        if (SecretRedactor.IsForbiddenFile(p)) return null;
+        foreach (var seg in p.Split('/'))
+        {
+            if (seg.StartsWith('.') || seg.EndsWith('.') || seg.EndsWith(' ')) return null;
+            var stem = seg.Contains('.') ? seg[..seg.IndexOf('.')] : seg;
+            if (Reserved.Contains(stem.TrimEnd())) return null;
+        }
+        var ext = Path.GetExtension(p);
+        if (ext.Length == 0) return null;
+        if (LanguageExtensions.TryGetValue(language, out var exts)
+            && !exts.Contains(ext, StringComparer.OrdinalIgnoreCase)) return null;
+        return p;
     }
 
     private static List<string> Strings(JsonElement obj, string name)
@@ -304,12 +379,10 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
         return p;
     }
 
-    private static string? RelativeNewPath(string? raw) => RelativeSafe(raw);
-
-    private static string? ExistingPath(string raw, ProjectScan scan)
+    private static string? ExistingPath(string raw, HashSet<string> allowed)
     {
         var p = RelativeSafe(raw);
-        return p is not null && scan.Files.Contains(p, StringComparer.Ordinal) ? p : null;
+        return p is not null && allowed.Contains(p) ? p : null;
     }
 
     private static string StripFence(string text)

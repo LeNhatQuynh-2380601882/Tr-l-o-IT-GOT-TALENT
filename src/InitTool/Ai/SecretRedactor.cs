@@ -17,25 +17,24 @@ public static class SecretRedactor
         ".db", ".sqlite", ".sqlite3", ".mdf", ".ldf", ".bak", ".pyc",
     };
 
+    private static readonly HashSet<string> ForbiddenNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".htpasswd", ".git-credentials", "credentials.json", "secrets.yml", "secrets.yaml", "web.config",
+    };
+
     private const RegexOptions Opts = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
 
-    private const string Keys = @"(?:password|passwd|pwd|secret|api[_-]?key|token|connectionstring)";
+    public const string Marker = "// [tro-ly-ai: dong da an]";
 
-    // password = 'x' | "password": "x" | 'secret' => 'x'  (gia tri trong dau nhay)
-    private static readonly Regex Quoted = new(
-        "(?<k>" + Keys + @"[A-Za-z0-9_\-]*[""'\]]*\s*(?:=>|:|=)\s*)(?<q>[""'])(?<v>.*?)\k<q>",
+    // Mot dong khop bat ky mau nay se bi an ca dong (thua con hon sot).
+    private static readonly Regex SensitiveLine = new(
+        @"pass|pwd|secret|key|token|credential|auth|dsn|connection|database_url|mysqli_connect|new\s+PDO"
+        + @"|mysql:|sqlsrv:|pgsql:|jwt\.sign|AKIA[0-9A-Z]{12,}|\w+://[^/\s:@]+:[^@\s]+@|\b(?:Server|Host)\s*=",
         Opts, Timeout);
 
-    // PASSWORD=x | token: x  (gia tri khong nhay)
-    private static readonly Regex Bare = new(
-        "(?<k>" + Keys + @"[A-Za-z0-9_\-]*[""'\]]*\s*(?:=>|:|=(?!>))\s*)(?<v>[^\s""';,>]+)",
-        Opts, Timeout);
-
-    // Server=...;  Host=...;  (chuoi ket noi)
-    private static readonly Regex Endpoint = new(
-        @"(?<k>\b(?:Server|Host)\s*=\s*)(?<v>[^;""'\r\n]+)",
-        Opts, Timeout);
+    private static readonly Regex PemBegin = new(@"-----BEGIN [A-Z0-9 ]*PRIVATE KEY", Opts, Timeout);
+    private static readonly Regex PemEnd = new(@"-----END [A-Z0-9 ]*PRIVATE KEY", Opts, Timeout);
 
     public static bool IsForbiddenFile(string relPath)
     {
@@ -44,24 +43,53 @@ public static class SecretRedactor
         if (parts[..^1].Any(p => ForbiddenDirs.Contains(p, StringComparer.OrdinalIgnoreCase))) return true;
 
         var name = parts[^1];
-        if (name.StartsWith(".env", StringComparison.OrdinalIgnoreCase)) return true;
+        if (name.StartsWith(".env", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith(".env", StringComparison.OrdinalIgnoreCase)) return true;
+        if (ForbiddenNames.Contains(name)) return true;
+        if (name.EndsWith(".npmrc", StringComparison.OrdinalIgnoreCase)) return true;
+        if (name.StartsWith("id_rsa", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("id_dsa", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("id_ecdsa", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("id_ed25519", StringComparison.OrdinalIgnoreCase)) return true;
         if (name.StartsWith("appsettings", StringComparison.OrdinalIgnoreCase)
             && name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) return true;
         return ForbiddenExtensions.Contains(Path.GetExtension(name));
     }
 
-    /// <summary>Thay gia tri sau password/secret/token/api key/connection string/Server=/Host= bang ***.</summary>
+    /// <summary>
+    /// An nguyen ca dong chua mat khau/khoa/token/chuoi ket noi (thay bang dong chu thich, giu nguyen so dong);
+    /// khoi khoa rieng PEM bi an het.
+    /// </summary>
     public static string Redact(string content)
     {
         try
         {
-            var text = Quoted.Replace(content, m => m.Groups["k"].Value + m.Groups["q"].Value + "***" + m.Groups["q"].Value);
-            text = Bare.Replace(text, m => m.Groups["k"].Value + "***");
-            return Endpoint.Replace(text, m => m.Groups["k"].Value + "***");
+            var parts = content.Split('\n');
+            var inPem = false;
+            for (var i = 0; i < parts.Length; i++)
+            {
+                var cr = parts[i].EndsWith('\r') ? "\r" : "";
+                var line = parts[i];
+                if (inPem)
+                {
+                    if (PemEnd.IsMatch(line)) inPem = false;
+                    parts[i] = Marker + cr;
+                }
+                else if (PemBegin.IsMatch(line))
+                {
+                    inPem = !PemEnd.IsMatch(line);
+                    parts[i] = Marker + cr;
+                }
+                else if (SensitiveLine.IsMatch(line))
+                {
+                    parts[i] = Marker + cr;
+                }
+            }
+            return string.Join('\n', parts);
         }
         catch (RegexMatchTimeoutException)
         {
-            return "[noi dung bi an vi khong che duoc bi mat an toan]";
+            return Marker;
         }
     }
 }

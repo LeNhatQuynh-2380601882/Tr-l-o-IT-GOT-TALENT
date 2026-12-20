@@ -54,7 +54,7 @@ public class Tier2Tests : IDisposable
         {
             [".env"] = "AI_API_KEY=SUPERSECRETKEY123\n",
             ["appsettings.json"] = "{ \"Jwt\": \"APPSETTINGSVALUE\" }",
-            ["config/db.php"] = "<?php\n$password = 'x';\n$conn = 'Server=dbhost.internal;Database=app;Password=hunter2';\n",
+            ["controllers/login.php"] = "<?php\n$password = 'x';\n$conn = 'Server=dbhost.internal;Database=app;Password=hunter2';\n",
             ["views/layout.php"] = "<html><body>hi</body></html>",
             ["server.key"] = "-----BEGIN PRIVATE KEY-----KEYMATERIAL",
         });
@@ -73,8 +73,8 @@ public class Tier2Tests : IDisposable
         Assert.DoesNotContain("'x'", prompt);
         Assert.DoesNotContain("hunter2", prompt);
         Assert.DoesNotContain("dbhost.internal", prompt);
-        Assert.Contains("$password = '***'", prompt);
-        Assert.Contains("config/db.php", prompt);
+        Assert.Contains("// [tro-ly-ai: dong da an]", prompt);
+        Assert.Contains("controllers/login.php", prompt);
     }
 
     [Fact]
@@ -257,14 +257,263 @@ public class Tier2Tests : IDisposable
     public void IsForbiddenFile_cases(string path, bool forbidden)
         => Assert.Equal(forbidden, SecretRedactor.IsForbiddenFile(path));
 
+    private const string Marker = "// [tro-ly-ai: dong da an]";
+
     [Theory]
-    [InlineData("password = 'x'", "password = '***'")]
-    [InlineData("\"password\": \"abc\"", "\"password\": \"***\"")]
-    [InlineData("'secret' => 'abc'", "'secret' => '***'")]
-    [InlineData("DB_PASSWORD=abc", "DB_PASSWORD=***")]
-    [InlineData("api_key: sk-123", "api_key: ***")]
-    [InlineData("Server=db1;Database=a;Password=pw", "Server=***;Database=a;Password=***")]
-    [InlineData("$role = $_SESSION['user_role'];", "$role = $_SESSION['user_role'];")]
-    public void Redact_cases(string input, string expected)
-        => Assert.Equal(expected, SecretRedactor.Redact(input));
+    [InlineData("password = 'x'")]
+    [InlineData("\"password\": \"abc\"")]
+    [InlineData("'secret' => 'abc'")]
+    [InlineData("DB_PASSWORD=abc")]
+    [InlineData("api_key: sk-123")]
+    [InlineData("Server=db1;Database=a;Password=pw")]
+    public void Redact_masks_whole_line(string input)
+        => Assert.Equal(Marker, SecretRedactor.Redact(input));
+
+    [Fact]
+    public void Redact_keeps_normal_lines_and_line_count()
+    {
+        var input = "$role = $_SESSION['user_role'];\n$p = 'hunter2'; // password\n</body>\n";
+        var output = SecretRedactor.Redact(input);
+        Assert.Equal("$role = $_SESSION['user_role'];\n" + Marker + "\n</body>\n", output);
+        Assert.Equal(input.Count(c => c == '\n'), output.Count(c => c == '\n'));
+    }
+
+    [Theory]
+    [InlineData("define('DB_PASS','hunter2');", "hunter2")]
+    [InlineData("define('DB_PASSWORD', 'hunter2');", "hunter2")]
+    [InlineData("$pass = \"hunter2\";", "hunter2")]
+    [InlineData("$db_pass = \"hunter2\";", "hunter2")]
+    [InlineData("$cfg[\"db\"][\"pass\"] = \"hunter2\";", "hunter2")]
+    [InlineData("$c = new PDO(\"mysql:host=dbhost;dbname=app\", \"root\", \"hunter2\");", "hunter2")]
+    [InlineData("$c = mysqli_connect(\"dbhost\",\"root\",\"hunter2\",\"app\");", "hunter2")]
+    [InlineData("$u = 'mongodb://admin:hunter2@dbhost';", "hunter2")]
+    [InlineData("u = 'postgres://u:hunter2@dbhost/db'", "hunter2")]
+    [InlineData("DATABASE_URL=postgres://u:hunter2@dbhost/db", "hunter2")]
+    [InlineData("AWS_ACCESS_KEY_ID = \"AKIAIOSFODNN7EXAMPLE\"", "AKIAIOSFODNN7EXAMPLE")]
+    [InlineData("x = \"AKIAIOSFODNN7EXAMPLE\"", "AKIAIOSFODNN7EXAMPLE")]
+    [InlineData("const t = jwt.sign(p, \"literal-xyz\");", "literal-xyz")]
+    [InlineData("'password' => env('DB_PASSWORD', 'hunter2'),", "hunter2")]
+    [InlineData("password = \"a\\\"hunter2\"", "hunter2")]
+    [InlineData("-----BEGIN RSA PRIVATE KEY-----\nMIIEBODYhunter2\nmore\n-----END RSA PRIVATE KEY-----", "hunter2")]
+    public void Redact_never_leaks_secret(string input, string secret)
+    {
+        var output = SecretRedactor.Redact(input);
+        Assert.DoesNotContain(secret, output);
+        Assert.DoesNotContain("MIIEBODY", output);
+        Assert.Equal(input.Count(c => c == '\n'), output.Count(c => c == '\n'));
+    }
+
+    [Theory]
+    [InlineData("id_rsa")]
+    [InlineData("home/id_rsa.pub")]
+    [InlineData("deploy/id_ed25519")]
+    [InlineData(".npmrc")]
+    [InlineData("a/user.npmrc")]
+    [InlineData(".htpasswd")]
+    [InlineData(".git-credentials")]
+    [InlineData("credentials.json")]
+    [InlineData("secrets.yml")]
+    [InlineData("config/secrets.yaml")]
+    [InlineData("web.config")]
+    [InlineData("prod.env")]
+    [InlineData("certs/a.pfx")]
+    [InlineData("certs/a.p12")]
+    public void IsForbiddenFile_extra_names(string path) => Assert.True(SecretRedactor.IsForbiddenFile(path));
+
+    [Fact]
+    public async Task Config_like_files_are_not_sent_but_listed_in_tree()
+    {
+        var root = MakeSite(new()
+        {
+            ["config/db.php"] = "<?php CONFIGBODYMARK",
+            ["lib/database.php"] = "DATABASEBODYMARK",
+            ["app/settings.py"] = "SETTINGSBODYMARK",
+            ["lib/Connection.php"] = "CONNBODYMARK",
+            ["views/layout.php"] = "<html><body>LAYOUTMARK</body></html>",
+        });
+        var ai = new FakeChatAi(GoJson);
+        var io = new ScriptedConsoleIO();
+
+        await Proposer(ai, io).ProposeAsync(ProjectScanner.Scan(root), "T", CancellationToken.None);
+
+        var prompt = ai.Prompts[0];
+        Assert.Contains("LAYOUTMARK", prompt);
+        foreach (var m in new[] { "CONFIGBODYMARK", "DATABASEBODYMARK", "SETTINGSBODYMARK", "CONNBODYMARK" })
+            Assert.DoesNotContain(m, prompt);
+        Assert.Contains("config/db.php", prompt); // ten van nam trong cay
+        Assert.DoesNotContain(io.Output, l => l.Contains("- config/db.php"));
+    }
+
+    [Fact]
+    public async Task Consent_prompt_tells_lines_are_masked()
+    {
+        var io = new ScriptedConsoleIO(confirmCo: false);
+        await Proposer(new FakeChatAi(GoJson), io).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None);
+        Assert.Contains(io.Output.Concat(io.Questions), l => l.Contains("Cac dong chua mat khau/khoa/chuoi ket noi se duoc an truoc khi gui."));
+    }
+
+    // ---- endpoint_path ----
+    [Theory]
+    [InlineData("php", "main.go")]            // da ton tai
+    [InlineData("php", "MAIN.GO")]            // da ton tai (khac hoa thuong)
+    [InlineData("go", "main.go")]
+    [InlineData("go", ".git/hooks/post-checkout.go")]
+    [InlineData("go", ".htaccess")]
+    [InlineData("go", ".env")]
+    [InlineData("go", "appsettings.json")]
+    [InlineData("go", "node_modules/x/a.go")]
+    [InlineData("go", ".tro-ly-ai-backup/a.go")]
+    [InlineData("go", "web.config")]
+    [InlineData("go", "api/CON.go")]
+    [InlineData("go", "api/nul.txt")]
+    [InlineData("go", "com1.go")]
+    [InlineData("go", "api/lpt9")]
+    [InlineData("go", "api/x.go.")]
+    [InlineData("go", "api/noext")]
+    [InlineData("php", "api/ai-token.js")]
+    [InlineData("csharp", "api/ai-token.php")]
+    [InlineData("python", "api/t.php")]
+    [InlineData("node", "api/t.py")]
+    public async Task Endpoint_path_dangerous_or_wrong_extension_is_rejected(string language, string path)
+    {
+        var json = GoJson.Replace("\"language\":\"go\"", $"\"language\":\"{language}\"").Replace("aitoken.go", path);
+        var r = await Proposer(new FakeChatAi(json)).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None);
+        Assert.Null(r);
+    }
+
+    [Theory]
+    [InlineData("php", "api/ai-token.php")]
+    [InlineData("csharp", "Controllers/AiTokenController.cs")]
+    [InlineData("node", "routes/ai-token.js")]
+    [InlineData("node", "routes/ai-token.mjs")]
+    [InlineData("python", "ai_token.py")]
+    [InlineData("go", "aitoken.go")]
+    public async Task Endpoint_path_valid_cases_accepted(string language, string path)
+    {
+        var json = GoJson.Replace("\"language\":\"go\"", $"\"language\":\"{language}\"").Replace("aitoken.go", path);
+        var r = await Proposer(new FakeChatAi(json)).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None);
+        Assert.NotNull(r);
+    }
+
+    // ---- layout/registration file khong duoc la file cam ----
+    [Theory]
+    [InlineData(".env")]
+    [InlineData("appsettings.json")]
+    [InlineData("config/secrets.yml")]
+    public async Task Layout_file_that_is_forbidden_is_rejected(string forbidden)
+    {
+        var root = MakeSite(new() { [forbidden] = "x", ["views/layout.php"] = "<body></body>" });
+        var json = GoJson.Replace("templates/base.html", forbidden);
+        Assert.Null(await Proposer(new FakeChatAi(json)).ProposeAsync(ProjectScanner.Scan(root), "T", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Registration_file_that_is_forbidden_is_rejected()
+    {
+        var root = MakeSite(new() { [".env"] = "x", ["templates/base.html"] = "<body></body>" });
+        var json = GoJson.Replace("\"registration\":null", "\"registration\":{\"file\":\".env\",\"insert_after_regex\":\"x\",\"line\":\"y\"}");
+        Assert.Null(await Proposer(new FakeChatAi(json)).ProposeAsync(ProjectScanner.Scan(root), "T", CancellationToken.None));
+    }
+
+    // ---- bieu thuc ----
+    private static string KnownJson(string language, string? user = null, string? role = null, string? reg = null)
+    {
+        static string J(string? v) => v is null ? "null" : System.Text.Json.JsonSerializer.Serialize(v);
+        var ext = language switch { "php" => "php", "csharp" => "cs", "node" => "js", _ => "py" };
+        return "{\"language\":\"" + language + "\",\"layout_file\":\"templates/base.html\",\"user_id_expr\":" + J(user)
+            + ",\"role_expr\":" + J(role) + ",\"department_expr\":null,\"roles\":[],\"department_values\":[],"
+            + "\"endpoint_path\":\"api/ai-token." + ext + "\",\"endpoint_url\":\"/api/ai-token\",\"registration\":" + (reg ?? "null") + ",\"endpoint_code\":null}";
+    }
+
+    [Theory]
+    [InlineData("php", "$_SESSION['id']; system($_GET['c'])")]
+    [InlineData("php", "$_SESSION['id'] . `ls`")]
+    [InlineData("php", "system($_GET['c'])")]
+    [InlineData("php", "$_SESSION['id']\nsystem('x')")]
+    [InlineData("csharp", "User.Identity.Name; Process.Start(\"x\")")]
+    [InlineData("csharp", "Environment.Exit(1)")]
+    [InlineData("python", "__import__('os').system('x')")]
+    [InlineData("python", "session['id']; x")]
+    [InlineData("node", "require('child_process').exec('x')")]
+    [InlineData("node", "req.session.id; x")]
+    public async Task Unsafe_expression_for_known_language_becomes_null(string language, string expr)
+    {
+        var r = await Proposer(new FakeChatAi(KnownJson(language, user: expr, role: expr))).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None);
+        Assert.NotNull(r);
+        Assert.Null(r!.UserIdExpr);
+        Assert.Null(r.RoleExpr);
+        Assert.Contains(r.Notes, n => n.Contains("user_id_expr") || n.Contains("bieu thuc"));
+    }
+
+    [Theory]
+    [InlineData("php", "$_SESSION['user_id']")]
+    [InlineData("php", "$_SESSION[\"id\"][\"x\"]")]
+    [InlineData("php", "$user->id")]
+    [InlineData("csharp", "User.Identity.Name")]
+    [InlineData("csharp", "HttpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)")]
+    [InlineData("python", "session['user_id']")]
+    [InlineData("python", "current_user.id")]
+    [InlineData("python", "request.user.username")]
+    [InlineData("node", "req.session.userId")]
+    [InlineData("node", "req.user.id")]
+    public async Task Safe_expression_for_known_language_is_kept(string language, string expr)
+    {
+        var r = await Proposer(new FakeChatAi(KnownJson(language, user: expr))).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None);
+        Assert.NotNull(r);
+        Assert.Equal(expr, r!.UserIdExpr);
+    }
+
+    [Fact]
+    public async Task Unknown_language_expression_with_semicolon_backtick_newline_becomes_null()
+    {
+        foreach (var bad in new[] { "a; b", "a`b`", "a\nb" })
+        {
+            var json = GoJson.Replace("r.Context().Value(\\\"uid\\\")", System.Text.Json.JsonSerializer.Serialize(bad)[1..^1]);
+            var r = await Proposer(new FakeChatAi(json)).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None);
+            Assert.NotNull(r);
+            Assert.Null(r!.UserIdExpr);
+        }
+    }
+
+    // ---- registration.line ----
+    private static string Reg(string line)
+        => "{\"file\":\"main.go\",\"insert_after_regex\":\"^func main\",\"line\":" + System.Text.Json.JsonSerializer.Serialize(line) + "}";
+
+    [Theory]
+    [InlineData("php", "system($_GET['c']);")]
+    [InlineData("php", "require 'other.php'; system('x');")]
+    [InlineData("node", "require('child_process').exec('x')")]
+    [InlineData("node", "app.use(evil())")]
+    [InlineData("python", "__import__('os').system('x')")]
+    [InlineData("python", "os.system('x')")]
+    [InlineData("python", "path('a', __import__('os').system('x'))")]
+    public async Task Unsafe_registration_line_for_known_language_is_dropped(string language, string line)
+    {
+        var r = await Proposer(new FakeChatAi(KnownJson(language, reg: Reg(line)))).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None);
+        Assert.NotNull(r);
+        Assert.Null(r!.Registration);
+    }
+
+    [Theory]
+    [InlineData("php", "require __DIR__ . '/api/ai-token.php';", false)] // noi chuoi: khong theo hinh dang don gian
+    [InlineData("php", "require_once 'api/ai-token.php';", true)]
+    [InlineData("node", "app.use(require('./routes/ai-token'));", true)]
+    [InlineData("node", "app.use('/api/ai-token', require('./routes/ai-token'));", true)]
+    [InlineData("python", "from ai_token import ai_token", true)]
+    [InlineData("python", "path('api/ai-token', ai_token),", true)]
+    [InlineData("python", "app.register_blueprint(ai_bp)", true)]
+    public async Task Simple_registration_line_for_known_language_is_kept(string language, string line, bool kept)
+    {
+        var r = await Proposer(new FakeChatAi(KnownJson(language, reg: Reg(line)))).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None);
+        Assert.NotNull(r);
+        Assert.Equal(kept, r!.Registration is not null);
+    }
+
+    [Fact]
+    public async Task Csharp_registration_is_always_null()
+    {
+        var r = await Proposer(new FakeChatAi(KnownJson("csharp", reg: Reg("services.AddX();")))).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None);
+        Assert.NotNull(r);
+        Assert.Null(r!.Registration);
+    }
 }
