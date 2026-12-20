@@ -91,6 +91,19 @@ function Save-AiSettings {
     Set-EnvFileValue -Path $Path -Name 'AI_MODEL' -Value $Model
 }
 
+# Che do offline: xoa AI_* va GEMINI_API_KEY (neu dang co) vi loi se quay ve GeminiClient khi con GEMINI_API_KEY.
+# GEMINI_MODEL giu nguyen. Tra ve $true neu da xoa GEMINI_API_KEY cu.
+function Save-AiOffline {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    Save-AiSettings -Path $Path -BaseUrl '' -ApiKey '' -Model ''
+    $cu = Get-EnvFileValue -Path $Path -Name 'GEMINI_API_KEY'
+    if ($cu) {
+        Set-EnvFileValue -Path $Path -Name 'GEMINI_API_KEY' -Value ''
+        return $true
+    }
+    return $false
+}
+
 function ConvertTo-PlainText([System.Security.SecureString]$Secure) {
     $ptr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Secure)
     try { return [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
@@ -116,8 +129,11 @@ function Invoke-CaiAiMenu {
     $chon = (Read-Host 'Nhap so (1-5)').Trim()
 
     if ($chon -eq '5') {
-        Save-AiSettings -Path $Path -BaseUrl '' -ApiKey '' -Model ''
+        $daXoaGemini = Save-AiOffline -Path $Path
         Write-Host '[OK] Da tat AI: tro ly chay che do offline.'
+        if ($daXoaGemini) {
+            Write-Host '[OK] Da xoa GEMINI_API_KEY cu de tro ly chay offline. Muon dung lai Gemini: chay cai-ai.bat, chon 1.'
+        }
         $dangDung = 'Offline'
     } else {
         $ncc = $null
