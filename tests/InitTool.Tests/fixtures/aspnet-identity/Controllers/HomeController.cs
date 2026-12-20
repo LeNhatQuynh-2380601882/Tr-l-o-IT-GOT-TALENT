@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 public class HomeController : Controller
 {
     private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
-    private string Role => User.FindFirstValue(ClaimTypes.Role)!;
+    private bool IsStaff => User.IsInRole("Staff");
 
     public IActionResult Index() => View();
 }

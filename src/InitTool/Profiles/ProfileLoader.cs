@@ -1,3 +1,4 @@
+using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -5,7 +6,7 @@ namespace InitTool.Profiles;
 
 public static class ProfileLoader
 {
-    /// <summary>Doc *.yaml trong thu muc ho so va tu-sinh/*.yaml (ho so do AI soan).</summary>
+    /// <summary>Doc *.yaml trong thu muc ho so va tu-sinh/*.yaml (ho so do AI soan). File YAML hong bi bo qua.</summary>
     public static IReadOnlyList<Profile> LoadAll(string profilesDir)
     {
         var deserializer = new DeserializerBuilder()
@@ -25,8 +26,15 @@ public static class ProfileLoader
         var profiles = new List<Profile>();
         foreach (var file in files)
         {
-            var profile = deserializer.Deserialize<Profile>(File.ReadAllText(file));
-            if (profile is not null && profile.Ten.Length > 0) profiles.Add(profile);
+            try
+            {
+                var profile = deserializer.Deserialize<Profile>(File.ReadAllText(file));
+                if (profile is not null && profile.Ten.Length > 0) profiles.Add(profile);
+            }
+            catch (YamlException)
+            {
+                // ho so hong: bo qua, khong lam sap cong cu
+            }
         }
         return profiles;
     }

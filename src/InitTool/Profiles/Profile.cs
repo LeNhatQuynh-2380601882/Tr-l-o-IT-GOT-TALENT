@@ -34,6 +34,8 @@ public sealed class NguoiDungSpec
     public List<string> Ma { get; set; } = new();
     public List<string> VaiTro { get; set; } = new();
     public List<string> PhongBan { get; set; } = new();
+    /// <summary>Bieu thuc mac dinh khi regex khong tim thay trong ma nguon.</summary>
+    public MacDinhSpec MacDinh { get; set; } = new();
 }
 
 /// <summary>Regex, nhom 1 = danh sach gia tri vai tro (vi du noi dung trong ENUM(...)).</summary>
@@ -55,4 +57,11 @@ public sealed class DangKySpec
     public string File { get; set; } = "";
     public string ChenSau { get; set; } = "";
     public string Dong { get; set; } = "";
+}
+
+public sealed class MacDinhSpec
+{
+    public string? Ma { get; set; }
+    public string? VaiTro { get; set; }
+    public string? PhongBan { get; set; }
 }

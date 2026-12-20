@@ -20,6 +20,8 @@ nguoi_dung:
     - '(User\.FindFirstValue\(ClaimTypes\.Role\))'
   phong_ban:
     - '(User\.FindFirstValue\("Department"\))'
+  mac_dinh:
+    vai_tro: 'User.FindFirstValue(ClaimTypes.Role)'
 vai_tro_nguon:
   - file: "**/*.cs"
     regex: 'Authorize\(Roles\s*=\s*"([^"]*)"\)'

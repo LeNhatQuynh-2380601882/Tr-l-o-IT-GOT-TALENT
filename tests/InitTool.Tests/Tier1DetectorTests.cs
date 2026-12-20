@@ -42,6 +42,10 @@ public class Tier1DetectorTests
         Assert.Contains("Staff", r.Roles);
         Assert.Contains("ClaimTypes.NameIdentifier", r.UserIdExpr);
         Assert.Equal("aspnet", r.TemplateName);
+        Assert.Equal("User.FindFirstValue(ClaimTypes.Role)", r.RoleExpr);
+        Assert.Equal("User.FindFirstValue(ClaimTypes.NameIdentifier)", r.UserIdExpr);
+        Assert.Equal(Confidence.Cao, r.Confidence);
+        Assert.Contains(r.Notes, n => n.Contains("mac dinh"));
     }
 
     [Fact]
@@ -55,6 +59,8 @@ public class Tier1DetectorTests
         Assert.NotNull(r.Registration);
         Assert.Equal("app.js", r.Registration!.File);
         Assert.Equal("node", r.TemplateName);
+        Assert.Equal("req.session.user.id", r.UserIdExpr);
+        Assert.Equal(Confidence.Cao, r.Confidence);
     }
 
     [Fact]
@@ -68,6 +74,8 @@ public class Tier1DetectorTests
         Assert.NotNull(r.Registration);
         Assert.Equal("app.py", r.Registration!.File);
         Assert.Equal("python-flask", r.TemplateName);
+        Assert.Equal("session[\"user_id\"]", r.UserIdExpr);
+        Assert.Equal(Confidence.Cao, r.Confidence);
     }
 
     [Fact]
@@ -100,15 +108,101 @@ public class Tier1DetectorTests
     }
 
     [Fact]
-    public void Profiles_use_correct_widget_path()
+    public void Django_fixture_detected()
+    {
+        var r = Detect("django-app");
+
+        Assert.NotNull(r);
+        Assert.Equal("python-django", r!.ProfileName);
+        Assert.Equal("python-django", r.TemplateName);
+        Assert.Equal("templates/base.html", r.LayoutFile);
+        Assert.Equal("request.user.id", r.UserIdExpr);
+        Assert.Equal(Confidence.Cao, r.Confidence);
+        Assert.NotNull(r.Registration);
+        Assert.Equal("mysite/urls.py", r.Registration!.File);
+    }
+
+    [Fact]
+    public void Scanner_skips_venv_build_dirs_and_marks_truncation()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "init-scan-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            foreach (var dir in new[] { "venv", ".venv", "env", "__pycache__", ".vs", ".idea", "dist", "build", "wwwroot/lib", "a/b/c/d/e/f", "wwwroot/js" })
+            {
+                Directory.CreateDirectory(Path.Combine(root, dir));
+                File.WriteAllText(Path.Combine(root, dir, "x.js"), "x");
+            }
+
+            var scan = ProjectScanner.Scan(root);
+
+            Assert.Equal(new[] { "a/b/c/d/e/f/x.js", "wwwroot/js/x.js" }, scan.Files);
+            Assert.False(scan.Truncated);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Scanner_truncates_breadth_first_keeping_shallow_files()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "init-scan-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var deep = Path.Combine(root, "aaa");
+            Directory.CreateDirectory(deep);
+            for (var i = 0; i < ProjectScanner.MaxFiles; i++) File.WriteAllText(Path.Combine(deep, i + ".txt"), "");
+            File.WriteAllText(Path.Combine(root, "index.php"), "");
+
+            var scan = ProjectScanner.Scan(root);
+
+            Assert.True(scan.Truncated);
+            Assert.Equal(ProjectScanner.MaxFiles, scan.Files.Count);
+            Assert.Contains("index.php", scan.Files);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Bad_profiles_are_skipped_not_fatal()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "init-prof-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(dir);
+            foreach (var f in Directory.GetFiles(ProfilesDir, "php.yaml")) File.Copy(f, Path.Combine(dir, "php.yaml"));
+            File.WriteAllText(Path.Combine(dir, "a-bad-yaml.yaml"), "ten: [unclosed\n  - : :");
+            File.WriteAllText(Path.Combine(dir, "a-bad-regex.yaml"),
+                "ten: bad-regex\nngon_ngu: php\nnhan_dien:\n  file: [\"*.php\"]\n  noi_dung: ['(unclosed']\n");
+
+            var profiles = ProfileLoader.LoadAll(dir);
+            Assert.Contains(profiles, p => p.Ten == "php");
+            Assert.DoesNotContain(profiles, p => p.Ten.Length == 0);
+
+            var r = Tier1Detector.Detect(ProjectScanner.Scan(Fixture("php-session")), profiles);
+            Assert.NotNull(r);
+            Assert.Equal("php", r!.ProfileName);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Profiles_do_not_embed_widget_url()
     {
         var profiles = ProfileLoader.LoadAll(ProfilesDir);
-        Assert.Equal(5, profiles.Count);
+        var names = profiles.Select(p => p.Ten).ToList();
+        foreach (var expected in new[] { "php", "aspnet-mvc", "node-express", "python-flask", "python-django" })
+            Assert.Contains(expected, names);
 
         foreach (var file in Directory.GetFiles(ProfilesDir, "*.yaml", SearchOption.AllDirectories))
-        {
-            var text = File.ReadAllText(file);
-            Assert.False(text.Contains("/widget.js\"") && !text.Contains("/widget/"), file);
-        }
+            Assert.DoesNotContain("widget.js", File.ReadAllText(file));
     }
 }

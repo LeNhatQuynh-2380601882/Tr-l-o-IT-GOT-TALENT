@@ -7,6 +7,7 @@ namespace InitTool.Detect;
 /// <summary>Tang 1: doi chieu du an voi cac ho so YAML co san, khong goi AI.</summary>
 public static class Tier1Detector
 {
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
     private const long MaxReadBytes = 512 * 1024;
     private const RegexOptions Rx = RegexOptions.CultureInvariant | RegexOptions.Multiline;
 
@@ -23,8 +24,15 @@ public static class Tier1Detector
 
         foreach (var profile in profiles)
         {
-            if (!Matches(profile, scan, content)) continue;
-            return Build(profile, scan, content);
+            try
+            {
+                if (!Matches(profile, scan, content)) continue;
+                return Build(profile, scan, content);
+            }
+            catch (Exception e) when (e is ArgumentException or RegexMatchTimeoutException)
+            {
+                // ho so co regex hong/qua cham: bo qua ho so nay, thu ho so khac
+            }
         }
         return null;
     }
@@ -40,17 +48,20 @@ public static class Tier1Detector
         if (candidates.Count == 0) return false;
         if (spec.NoiDung.Count == 0) return true;
 
-        var regexes = spec.NoiDung.Select(p => new Regex(p, Rx | RegexOptions.IgnoreCase)).ToList();
+        var regexes = spec.NoiDung.Select(p => MakeRegex(p, Rx | RegexOptions.IgnoreCase)).ToList();
         return candidates.Any(f => content.Get(f) is { } text && regexes.Any(r => r.IsMatch(text)));
     }
+
+    private static Regex MakeRegex(string pattern, RegexOptions options)
+        => new(pattern, options, RegexTimeout);
 
     private static DetectionResult Build(Profile profile, ProjectScan scan, ContentCache content)
     {
         var notes = new List<string>();
         var layout = FindLayout(profile, scan, content);
-        var userId = FindExpression(profile.NguoiDung.Ma, scan, content);
-        var role = FindExpression(profile.NguoiDung.VaiTro, scan, content);
-        var department = FindExpression(profile.NguoiDung.PhongBan, scan, content);
+        var userId = FindExpression(profile.NguoiDung.Ma, profile.NguoiDung.MacDinh.Ma, "ma nguoi dung", scan, content, notes);
+        var role = FindExpression(profile.NguoiDung.VaiTro, profile.NguoiDung.MacDinh.VaiTro, "vai tro", scan, content, notes);
+        var department = FindExpression(profile.NguoiDung.PhongBan, profile.NguoiDung.MacDinh.PhongBan, "phong ban", scan, content, notes);
         var roles = FindRoles(profile, scan, content);
         var registration = ResolveRegistration(profile, scan);
 
@@ -99,11 +110,23 @@ public static class Tier1Detector
             .First();
     }
 
-    private static string? FindExpression(List<string> patterns, ProjectScan scan, ContentCache content)
+    private static string? FindExpression(List<string> patterns, string? fallback, string label,
+        ProjectScan scan, ContentCache content, List<string> notes)
+    {
+        var found = FindExpressionInSource(patterns, scan, content);
+        if (found is null && !string.IsNullOrEmpty(fallback))
+        {
+            notes.Add($"Khong thay {label} trong ma nguon, dung bieu thuc mac dinh cua ho so: {fallback}");
+            return fallback;
+        }
+        return found;
+    }
+
+    private static string? FindExpressionInSource(List<string> patterns, ProjectScan scan, ContentCache content)
     {
         foreach (var pattern in patterns)
         {
-            var regex = new Regex(pattern, Rx);
+            var regex = MakeRegex(pattern, Rx);
             foreach (var file in scan.Files.Where(IsText))
             {
                 if (content.Get(file) is not { } text) continue;
@@ -119,7 +142,7 @@ public static class Tier1Detector
         var roles = new List<string>();
         foreach (var source in profile.VaiTroNguon)
         {
-            var regex = new Regex(source.Regex, Rx | RegexOptions.IgnoreCase);
+            var regex = MakeRegex(source.Regex, Rx | RegexOptions.IgnoreCase);
             foreach (var file in scan.Files.Where(f => GlobMatch(source.File, f)))
             {
                 if (content.Get(file) is not { } text) continue;
@@ -148,8 +171,21 @@ public static class Tier1Detector
         var spec = profile.DangKy;
         if (spec is null || spec.File.Length == 0) return null;
 
-        var file = scan.Files.FirstOrDefault(f => GlobMatch(spec.File, f));
+        var file = scan.Files
+            .Where(f => GlobMatch(spec.File, f))
+            .OrderByDescending(f => HasProjectSibling(f, scan))
+            .ThenBy(f => f.Count(c => c == '/'))
+            .ThenBy(f => f, StringComparer.Ordinal)
+            .FirstOrDefault();
         return file is null ? null : new Registration(file, spec.ChenSau, spec.Dong);
+    }
+
+    // Django: urls.py goc nam canh settings.py/wsgi.py cua du an, khong phai urls.py cua app con.
+    private static bool HasProjectSibling(string file, ProjectScan scan)
+    {
+        var slash = file.LastIndexOf('/');
+        var dir = slash < 0 ? "" : file[..(slash + 1)];
+        return scan.Files.Contains(dir + "settings.py") || scan.Files.Contains(dir + "wsgi.py");
     }
 
     private static bool IsText(string path) => TextExtensions.Contains(Path.GetExtension(path));
