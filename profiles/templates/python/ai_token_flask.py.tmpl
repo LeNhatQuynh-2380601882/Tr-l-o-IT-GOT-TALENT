@@ -1,0 +1,101 @@
+# -*- coding: utf-8 -*-
+# Mau endpoint cap token cho Tro ly AI - Flask (sinh tu dong boi `init`).
+# Khoa ky KHONG viet cung o day: doc tu file khoa (da duoc them vao .gitignore) luc chay.
+import base64
+import hashlib
+import hmac
+import json
+import os
+import time
+
+SITE_ID = {{SITE_ID}}
+ISSUER = {{ISSUER}}
+AUDIENCE = {{AUDIENCE}}
+KEY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), {{KEY_FILE}})
+DEPT_PER_USER = {{DEPT_PER_USER}}
+# vai tro website -> (vai tro tro ly AI, ma phong ban hoac None)
+ROLE_MAP = {{ROLE_MAP}}
+# gia tri phong ban cua website -> ma phong ban tro ly AI (chi dung khi DEPT_PER_USER)
+DEPT_MAP = {{DEPT_MAP}}
+
+
+def _b64url(data):
+    return base64.urlsafe_b64encode(data).rstrip(b'=').decode('ascii')
+
+
+def _load_key():
+    try:
+        with open(KEY_FILE, encoding='utf-8') as f:
+            for line in f.read().splitlines():
+                if line.startswith('TRO_LY_AI_KEY='):
+                    key = line[len('TRO_LY_AI_KEY='):].strip()
+                    return key if len(key) >= 32 else None
+    except OSError:
+        pass
+    return None
+
+
+def sign_ai_token(sub, site_role, site_dept):
+    """Ky JWT HS256 cho nguoi dung; tra None khi vai tro quy doi thanh guest (hoac khong ky duoc)."""
+    sub = '' if sub is None else str(sub)
+    if sub == '':
+        return None
+    mapped = ROLE_MAP.get('' if site_role is None else str(site_role))
+    if mapped is None or mapped[0] == 'guest':
+        return None
+
+    dept = mapped[1]
+    if DEPT_PER_USER:
+        dept = DEPT_MAP.get(str(site_dept)) if site_dept is not None else None
+    key = _load_key()
+    if key is None:
+        return None
+
+    now = int(time.time())
+    payload = {'sub': sub, 'role': mapped[0]}
+    if dept is not None:
+        payload['department_code'] = dept
+    payload.update({'iss': ISSUER, 'aud': AUDIENCE, 'iat': now, 'nbf': now, 'exp': now + 600})
+
+    head = _b64url(json.dumps({'alg': 'HS256', 'typ': 'JWT', 'kid': SITE_ID}, separators=(',', ':')).encode('utf-8'))
+    body = _b64url(json.dumps(payload, separators=(',', ':'), ensure_ascii=False).encode('utf-8'))
+    sig = _b64url(hmac.new(key.encode('utf-8'), (head + '.' + body).encode('ascii'), hashlib.sha256).digest())
+    return head + '.' + body + '.' + sig
+
+
+def _safe(read):
+    try:
+        return read()
+    except Exception:
+        return None
+
+
+# Phan Flask: chi tao khi Flask co san, de ham ky o tren dung duoc va test duoc rieng.
+try:
+    from flask import Blueprint, jsonify, request, session  # noqa: F401
+except ImportError:  # pragma: no cover
+    Blueprint = None
+
+try:
+    from flask_login import current_user  # noqa: F401
+except ImportError:  # pragma: no cover
+    current_user = None
+
+ai_token_bp = None
+if Blueprint is not None:
+    ai_token_bp = Blueprint('ai_token', __name__)
+
+    @ai_token_bp.route({{ENDPOINT_URL}})
+    def ai_token():
+        token = None
+        try:
+            user_id = {{USER_ID_EXPR}}
+            if user_id is not None and str(user_id) != '':
+                role = _safe(lambda: {{ROLE_EXPR}})
+                dept = _safe(lambda: {{DEPT_EXPR}})
+                token = sign_ai_token(user_id, role, dept)
+        except Exception:
+            token = None  # chua dang nhap hoac loi: widget chay o che do Khach
+        response = jsonify({'token': token})
+        response.headers['Cache-Control'] = 'no-store'
+        return response

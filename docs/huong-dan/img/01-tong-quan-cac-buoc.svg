@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="600" viewBox="0 0 1240 600" font-family="Segoe UI, Roboto, 'DejaVu Sans', Arial, sans-serif">
+<title>Tổng quan các bước chạy thử</title>
+<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker><marker id="mb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker><marker id="mr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker><marker id="mg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker></defs>
+<rect x="0" y="0" width="1240" height="600" fill="#ffffff"/>
+<text x="30" y="44" font-size="26" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="30" dy="0">Chạy thử từ con số 0: 8 bước</tspan></text>
+<text x="30" y="72" font-size="15" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="30" dy="0">Bước 1–2 chỉ làm một lần trên mỗi máy. Những lần sau chỉ cần bước 3, 4 và 7.</tspan></text>
+<text x="30" y="116" font-size="12" fill="#7c3aed" font-weight="bold" text-anchor="start"><tspan x="30" dy="0">CÀI ĐẶT (1 LẦN)</tspan></text>
+<rect x="30" y="130" width="270" height="150" rx="14" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+<circle cx="58" cy="162" r="15" fill="#7c3aed"/>
+<text x="58" y="167.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="58" dy="0">1</tspan></text>
+<text x="82" y="168" font-size="17" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="82" dy="0">Cài Docker + WSL 2</tspan></text>
+<text x="52" y="210" font-size="15" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="52" dy="0">Docker Desktop, một lần,</tspan><tspan x="52" dy="22">khoảng 20 phút, có khởi động lại máy</tspan></text>
+<rect x="326" y="130" width="270" height="150" rx="14" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+<circle cx="354" cy="162" r="15" fill="#7c3aed"/>
+<text x="354" y="167.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="354" dy="0">2</tspan></text>
+<text x="378" y="168" font-size="17" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="378" dy="0">Lấy mã nguồn</tspan></text>
+<text x="348" y="210" font-size="15" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="348" dy="0">git clone ...</tspan><tspan x="348" dy="22">git checkout nhánh demo</tspan></text>
+<text x="622" y="116" font-size="12" fill="#2563eb" font-weight="bold" text-anchor="start"><tspan x="622" dy="0">CHẠY</tspan></text>
+<rect x="622" y="130" width="270" height="150" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+<circle cx="650" cy="162" r="15" fill="#2563eb"/>
+<text x="650" y="167.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="650" dy="0">3</tspan></text>
+<text x="674" y="168" font-size="17" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="674" dy="0">Nhấp đúp start.bat</tspan></text>
+<text x="644" y="210" font-size="15" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="644" dy="0">Tự tạo .env, build 3 container,</tspan><tspan x="644" dy="22">chờ đến khi sẵn sàng</tspan></text>
+<rect x="918" y="130" width="270" height="150" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+<circle cx="946" cy="162" r="15" fill="#2563eb"/>
+<text x="946" y="167.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="946" dy="0">4</tspan></text>
+<text x="970" y="168" font-size="17" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="970" dy="0">Mở localhost:5090</tspan></text>
+<text x="940" y="210" font-size="15" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="940" dy="0">start.bat tự mở trình duyệt</tspan><tspan x="940" dy="22">http://localhost:5090 (web chủ)</tspan></text>
+<text x="30" y="366" font-size="12" fill="#d97706" font-weight="bold" text-anchor="start"><tspan x="30" dy="0">LẦN ĐẦU: BẬT TRỢ LÝ</tspan></text>
+<rect x="30" y="380" width="270" height="150" rx="14" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+<circle cx="58" cy="412" r="15" fill="#d97706"/>
+<text x="58" y="417.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="58" dy="0">5</tspan></text>
+<text x="82" y="418" font-size="17" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="82" dy="0">Chọn “Quản trị tích hợp”</tspan></text>
+<text x="52" y="460" font-size="15" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="52" dy="0">Bấm liên kết “mở /ai-admin”</tspan><tspan x="52" dy="22">(mở tab mới, kèm token)</tspan></text>
+<rect x="326" y="380" width="270" height="150" rx="14" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+<circle cx="354" cy="412" r="15" fill="#d97706"/>
+<text x="354" y="417.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="354" dy="0">6</tspan></text>
+<text x="378" y="418" font-size="17" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="378" dy="0">Bước 6 trên /ai-admin</tspan></text>
+<text x="348" y="460" font-size="15" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="348" dy="0">Chạy tự kiểm tra → 0 câu lộ</tspan><tspan x="348" dy="22">→ bấm Bật trợ lý</tspan></text>
+<text x="622" y="366" font-size="12" fill="#16a34a" font-weight="bold" text-anchor="start"><tspan x="622" dy="0">DÙNG THỬ</tspan></text>
+<rect x="622" y="380" width="270" height="150" rx="14" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+<circle cx="650" cy="412" r="15" fill="#16a34a"/>
+<text x="650" y="417.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="650" dy="0">7</tspan></text>
+<text x="674" y="418" font-size="17" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="674" dy="0">Đổi vai trò và hỏi thử</tspan></text>
+<text x="644" y="460" font-size="15" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="644" dy="0">Dùng bảng câu hỏi mẫu</tspan><tspan x="644" dy="22">trong hướng dẫn</tspan></text>
+<rect x="918" y="380" width="270" height="150" rx="14" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+<circle cx="946" cy="412" r="15" fill="#16a34a"/>
+<text x="946" y="417.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="946" dy="0">8</tspan></text>
+<text x="970" y="418" font-size="17" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="970" dy="0">Tắt hoặc làm lại</tspan></text>
+<text x="940" y="460" font-size="15" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="940" dy="0">stop.bat: tắt, giữ dữ liệu</tspan><tspan x="940" dy="22">reset-du-lieu.bat: xóa sạch</tspan></text>
+<path d="M302,205.0 L322,205.0" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#m)"/>
+<path d="M302,455.0 L322,455.0" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#m)"/>
+<path d="M598,205.0 L618,205.0" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#m)"/>
+<path d="M598,455.0 L618,455.0" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#m)"/>
+<path d="M894,205.0 L914,205.0" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#m)"/>
+<path d="M894,455.0 L914,455.0" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#m)"/>
+<path d="M1053.0,282 L1053.0,330 L165.0,330 L165.0,350" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#m)"/>
+<rect x="30" y="548" width="1180" height="0.1" rx="10" fill="#fff" stroke="#ffffff" stroke-width="1.5"/>
+<text x="30" y="560" font-size="14" fill="#dc2626" font-weight="normal" text-anchor="start"><tspan x="30" dy="0">Mắc ở bước nào: xem mục “Xử lý lỗi thường gặp” trong HUONG_DAN_CHAY_THU.md.</tspan></text>
+<text x="1220" y="586" font-size="12" fill="#475569" font-weight="normal" text-anchor="end"><tspan x="1220" dy="0">Trợ lý AI phân quyền theo phòng ban · HUTECH IT Got Talent 2026</tspan></text>
+</svg>

@@ -1,0 +1,83 @@
+'use strict';
+// Mau endpoint cap token cho Tro ly AI (sinh tu dong boi `init`).
+// Khoa ky KHONG viet cung o day: doc tu file khoa (da duoc them vao .gitignore) luc chay.
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const SITE_ID = {{SITE_ID}};
+const ISSUER = {{ISSUER}};
+const AUDIENCE = {{AUDIENCE}};
+const KEY_FILE = path.join(__dirname, {{KEY_FILE}});
+const DEPT_PER_USER = {{DEPT_PER_USER}};
+// vai tro website => [vai tro tro ly AI, ma phong ban hoac null]
+const ROLE_MAP = new Map({{ROLE_MAP}});
+// gia tri phong ban cua website => ma phong ban tro ly AI (chi dung khi DEPT_PER_USER)
+const DEPT_MAP = new Map({{DEPT_MAP}});
+
+function b64url(buffer) {
+  return Buffer.from(buffer).toString('base64url');
+}
+
+function loadKey() {
+  try {
+    for (const line of fs.readFileSync(KEY_FILE, 'utf8').split(/\r?\n/)) {
+      if (line.startsWith('TRO_LY_AI_KEY=')) {
+        const key = line.slice('TRO_LY_AI_KEY='.length).trim();
+        return key.length >= 32 ? key : null;
+      }
+    }
+  } catch (e) {
+    // khong doc duoc file khoa: khong cap token
+  }
+  return null;
+}
+
+// Ky JWT HS256 cho nguoi dung; tra null khi vai tro quy doi thanh guest (hoac khong ky duoc).
+function signAiToken(sub, siteRole, siteDept) {
+  const subject = sub == null ? '' : String(sub);
+  if (subject === '') return null;
+  const mapped = ROLE_MAP.get(siteRole == null ? '' : String(siteRole));
+  if (!mapped || mapped[0] === 'guest') return null;
+
+  let dept = mapped[1];
+  if (DEPT_PER_USER) {
+    const siteDeptKey = siteDept == null ? null : String(siteDept);
+    dept = siteDeptKey !== null && DEPT_MAP.has(siteDeptKey) ? DEPT_MAP.get(siteDeptKey) : null;
+  }
+  const key = loadKey();
+  if (key === null) return null;
+
+  const now = Math.floor(Date.now() / 1000);
+  const payload = { sub: subject, role: mapped[0] };
+  if (dept !== null) payload.department_code = dept;
+  payload.iss = ISSUER;
+  payload.aud = AUDIENCE;
+  payload.iat = now;
+  payload.nbf = now;
+  payload.exp = now + 600;
+
+  const head = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT', kid: SITE_ID }));
+  const body = b64url(JSON.stringify(payload));
+  const sig = b64url(crypto.createHmac('sha256', key).update(head + '.' + body).digest());
+  return head + '.' + body + '.' + sig;
+}
+
+// Middleware Express: app.use('<url>', require('./<file nay>'))
+function handler(req, res) {
+  let token = null;
+  try {
+    const userId = ({{USER_ID_EXPR}});
+    if (userId != null && userId !== '') {
+      token = signAiToken(userId, ({{ROLE_EXPR}}), ({{DEPT_EXPR}}));
+    }
+  } catch (e) {
+    token = null; // chua dang nhap hoac loi: widget chay o che do Khach
+  }
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify({ token }));
+}
+
+module.exports = handler;
+module.exports.signAiToken = signAiToken;

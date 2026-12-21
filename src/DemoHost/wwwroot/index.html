@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Web chủ giả lập – Công ty Demo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 32px auto; padding: 0 16px; line-height: 1.6; color: #111827; }
+    .card { border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px; margin: 16px 0; }
+    button { padding: 6px 12px; margin: 4px 6px 4px 0; border: 1px solid #2563eb; background: #fff; color: #2563eb; border-radius: 6px; cursor: pointer; }
+    button.active { background: #2563eb; color: #fff; }
+    .muted { color: #6b7280; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <h1>Công ty Demo – web chủ giả lập</h1>
+  <p class="muted">Trang này đóng vai website có sẵn của doanh nghiệp. Web chủ đăng nhập người dùng, tự ký token JWT
+    (sub, role, department_code) và nhúng widget Trợ lý AI bằng một thẻ &lt;script&gt;.</p>
+
+  <div class="card">
+    <strong>Đăng nhập bằng tài khoản mẫu</strong>
+    <div id="accounts"></div>
+    <p id="me" class="muted"></p>
+  </div>
+
+  <div class="card">
+    <strong>Màn hình theo vai trò</strong>
+    <p class="muted">Nhân viên, trưởng phòng: <a href="/nhan-vien.html">trang nhân viên</a> (tải tài liệu, duyệt, nhận khách chuyển sang người thật, câu chưa trả lời).<br />
+      Quản trị tích hợp: <a href="#" id="adminLink">mở /ai-admin</a> (bật/tắt trợ lý, chạy tự kiểm tra lộ dữ liệu).</p>
+  </div>
+
+  <p>Nhấn nút <strong>Trợ lý AI</strong> ở góc dưới bên phải để hỏi. Thử hỏi "Bảng giá dịch vụ 2026?" khi là Khách, rồi
+    "Chiết khấu VIP bao nhiêu?" khi là Nhân viên Kinh doanh và khi là Nhân viên Kỹ thuật.</p>
+
+  <script>
+    (function () {
+      var core = "http://localhost:5080";
+      function el(tag, text) { var e = document.createElement(tag); if (text) e.textContent = text; return e; }
+
+      Promise.all([fetch("/api/accounts").then(r => r.json()), fetch("/api/me").then(r => r.json())]).then(function (res) {
+        var list = res[0], me = res[1];
+        core = me.coreUrl;
+        var box = document.getElementById("accounts");
+        list.forEach(function (a) {
+          var b = el("button", a.name);
+          if (a.id === me.account.id) b.className = "active";
+          b.onclick = function () {
+            fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account: a.id }) })
+              .then(function () { location.reload(); });
+          };
+          box.appendChild(b);
+        });
+        document.getElementById("me").textContent = "Đang là: " + me.account.name + " (role=" + me.account.role +
+          (me.account.departmentCode ? ", department_code=" + me.account.departmentCode : "") + ")";
+
+        // Nhúng widget từ lõi AI: chỉ cần địa chỉ lõi và endpoint lấy token của web chủ
+        var s = document.createElement("script");
+        s.src = core + "/widget/widget.js";
+        s.setAttribute("data-api", core);
+        s.setAttribute("data-token-url", "/api/ai-token");
+        document.body.appendChild(s);
+      });
+
+      // Mở /ai-admin kèm token trong phần # (không gửi lên server, trang admin tự xóa khỏi thanh địa chỉ)
+      document.getElementById("adminLink").onclick = function (e) {
+        e.preventDefault();
+        fetch("/api/ai-token").then(r => r.json()).then(function (d) {
+          window.open(core + "/ai-admin/index.html" + (d.token ? "#token=" + encodeURIComponent(d.token) : ""), "_blank");
+        });
+      };
+    })();
+  </script>
+</body>
+</html>

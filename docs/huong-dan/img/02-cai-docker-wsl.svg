@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="760" viewBox="0 0 1240 760" font-family="Segoe UI, Roboto, 'DejaVu Sans', Arial, sans-serif">
+<title>Cài Docker Desktop và WSL 2 trên Windows</title>
+<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker><marker id="mb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker><marker id="mr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker><marker id="mg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker></defs>
+<rect x="0" y="0" width="1240" height="760" fill="#ffffff"/>
+<text x="30" y="44" font-size="24" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="30" dy="0">Bước 1 – Cài Docker Desktop và WSL 2 (Windows 10/11)</tspan></text>
+<text x="30" y="72" font-size="15" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="30" dy="0">Làm theo mũi tên. Ô đỏ là những chỗ đã thực sự gặp lỗi khi chạy thử.</tspan></text>
+<rect x="30" y="100" width="520" height="96" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+<circle cx="56" cy="130" r="15" fill="#2563eb"/>
+<text x="56" y="135.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="56" dy="0">1</tspan></text>
+<text x="80" y="136" font-size="17" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="80" dy="0">Tải Docker Desktop for Windows</tspan></text>
+<text x="52" y="164" font-size="14" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="52" dy="0">docker.com → Download Docker Desktop → bản Windows (AMD64)</tspan></text>
+<path d="M290.0,198 L290.0,218" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#m)"/>
+<rect x="30" y="222" width="520" height="96" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+<circle cx="56" cy="252" r="15" fill="#2563eb"/>
+<text x="56" y="257.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="56" dy="0">2</tspan></text>
+<text x="80" y="258" font-size="17" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="80" dy="0">Chạy file cài đặt</tspan></text>
+<text x="52" y="286" font-size="14" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="52" dy="0">Tick “Use WSL 2 instead of Hyper-V”.</tspan><tspan x="52" dy="19">Chọn Per-user installation hoặc mặc định đều được.</tspan></text>
+<path d="M290.0,320 L290.0,340" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#m)"/>
+<rect x="30" y="344" width="520" height="96" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+<circle cx="56" cy="374" r="15" fill="#2563eb"/>
+<text x="56" y="379.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="56" dy="0">3</tspan></text>
+<text x="80" y="380" font-size="17" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="80" dy="0">Mở Docker Desktop</tspan></text>
+<text x="52" y="408" font-size="14" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="52" dy="0">Lần đầu có thể hỏi đăng nhập: bấm Skip / Continue without signing in.</tspan></text>
+<rect x="30" y="466" width="520" height="70" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+<text x="50" y="496" font-size="16" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="50" dy="0">Docker báo “WSL is not installed” / “WSL update required”?</tspan></text>
+<text x="50" y="520" font-size="14" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="50" dy="0">Có → làm cột bên phải.   Không → nhảy xuống ô xanh lá.</tspan></text>
+<path d="M290.0,438 L290.0,462" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#m)"/>
+<rect x="620" y="100" width="590" height="80" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+<circle cx="646" cy="130" r="15" fill="#2563eb"/>
+<text x="646" y="135.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="646" dy="0">a</tspan></text>
+<text x="670" y="136" font-size="17" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="670" dy="0">Mở PowerShell bằng quyền Administrator</tspan></text>
+<text x="642" y="162" font-size="14" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="642" dy="0">Bấm Start, gõ PowerShell, chuột phải → Run as administrator</tspan></text>
+<path d="M915.0,182 L915.0,204" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#m)"/>
+<rect x="620" y="208" width="590" height="80" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+<circle cx="646" cy="238" r="15" fill="#2563eb"/>
+<text x="646" y="243.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="646" dy="0">b</tspan></text>
+<text x="670" y="244" font-size="17" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="670" dy="0">Gõ lệnh:  wsl --install</tspan></text>
+<text x="642" y="270" font-size="14" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="642" dy="0">Chờ tải Ubuntu xong. Cửa sổ Ubuntu sẽ hỏi tạo tài khoản Linux.</tspan></text>
+<path d="M915.0,290 L915.0,312" fill="none" stroke="#dc2626" stroke-width="2" marker-end="url(#mr)"/>
+<rect x="620" y="316" width="590" height="96" rx="12" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<circle cx="646" cy="346" r="15" fill="#dc2626"/>
+<text x="646" y="351.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="646" dy="0">c</tspan></text>
+<text x="670" y="352" font-size="17" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="670" dy="0">Tên tài khoản Linux: KHÔNG dùng “admin”</tspan></text>
+<text x="642" y="378" font-size="14" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="642" dy="0">Gõ admin sẽ lỗi: adduser: The group 'admin' already exists.</tspan><tspan x="642" dy="19">Dùng tên khác, ví dụ huy, rồi đặt mật khẩu (gõ không hiện chữ).</tspan></text>
+<path d="M915.0,414 L915.0,436" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#m)"/>
+<rect x="620" y="440" width="590" height="80" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+<circle cx="646" cy="470" r="15" fill="#2563eb"/>
+<text x="646" y="475.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="646" dy="0">d</tspan></text>
+<text x="670" y="476" font-size="17" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="670" dy="0">Khởi động lại máy tính</tspan></text>
+<text x="642" y="502" font-size="14" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="642" dy="0">Bắt buộc, nếu không Docker vẫn báo thiếu WSL.</tspan></text>
+<path d="M552,501 L575,501 L575,140 L616,140" fill="none" stroke="#d97706" stroke-width="2" marker-end="url(#m)"/>
+<text x="590" y="491" font-size="14" fill="#d97706" font-weight="bold" text-anchor="end"><tspan x="590" dy="0">Có</tspan></text>
+<rect x="30" y="620" width="1180" height="96" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+<text x="54" y="656" font-size="18" fill="#16a34a" font-weight="bold" text-anchor="start"><tspan x="54" dy="0">Xong khi: góc dưới bên trái Docker Desktop hiện “Engine running” (chấm xanh).</tspan></text>
+<text x="54" y="686" font-size="15" fill="#111827" font-weight="normal" text-anchor="start"><tspan x="54" dy="0">Kiểm tra thêm: mở PowerShell, gõ  docker --version  và  docker compose version  → đều in ra số phiên bản.</tspan></text>
+<path d="M290.0,538 L290.0,616" fill="none" stroke="#16a34a" stroke-width="2" marker-end="url(#mg)"/>
+<text x="300.0" y="576" font-size="14" fill="#16a34a" font-weight="bold" text-anchor="start"><tspan x="300.0" dy="0">Không</tspan></text>
+<path d="M915.0,522 L915.0,616" fill="none" stroke="#16a34a" stroke-width="2" marker-end="url(#mg)"/>
+<text x="925.0" y="552" font-size="14" fill="#16a34a" font-weight="normal" text-anchor="start"><tspan x="925.0" dy="0">Mở lại Docker Desktop, chờ 1–2 phút</tspan></text>
+<text x="1220" y="746" font-size="12" fill="#475569" font-weight="normal" text-anchor="end"><tspan x="1220" dy="0">Trợ lý AI phân quyền theo phòng ban · HUTECH IT Got Talent 2026</tspan></text>
+</svg>

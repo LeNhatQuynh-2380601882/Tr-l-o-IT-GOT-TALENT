@@ -1,0 +1,36 @@
+ten: node-express
+mo_ta: Ho so tich hop cho du an Node.js Express dung express-session
+ngon_ngu: node
+nhan_dien:
+  file:
+    - "package.json"
+  noi_dung:
+    - '"express"\s*:'
+gan_chat:
+  file_ung_vien:
+    - "views/**/*.ejs"
+    - "views/**/*.hbs"
+    - "views/**/*.html"
+    - "public/**/*.html"
+  vi_tri: "truoc </body>"
+nguoi_dung:
+  ma:
+    - '(req\.session\.user\.id)'
+    - '(req\.session\.userId)'
+    - '(req\.user\.id)'
+  vai_tro:
+    - '(req\.session\.user\.role)'
+    - '(req\.session\.role)'
+    - '(req\.user\.role)'
+  phong_ban:
+    - '(req\.session\.user\.department)'
+    - '(req\.user\.department)'
+vai_tro_nguon: []
+endpoint:
+  dich: "routes/ai-token.js"
+  mau: "node"
+  url: "/api/ai-token"
+dang_ky:
+  file: "app.js"
+  chen_sau: '^\s*\w+\.use\(\s*(?:\w+\.)?session\(.*\)\s*\)\s*;?\s*$'
+  dong: "app.use('/api/ai-token', require('./routes/ai-token'));"

@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="640" viewBox="0 0 1240 640" font-family="Segoe UI, Roboto, 'DejaVu Sans', Arial, sans-serif">
+<title>Lần đầu: bật trợ lý ở /ai-admin</title>
+<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker><marker id="mb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker><marker id="mr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker><marker id="mg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker></defs>
+<rect x="0" y="0" width="1240" height="640" fill="#ffffff"/>
+<text x="30" y="44" font-size="24" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="30" dy="0">Lần đầu chạy: trợ lý đang TẮT, phải tự kiểm tra rồi mới bật được</tspan></text>
+<text x="30" y="72" font-size="15" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="30" dy="0">Quy tắc BR13: chỉ bật được khi lần tự kiểm tra gần nhất có 0 câu lộ dữ liệu.</tspan></text>
+<rect x="30" y="100" width="560" height="400" rx="12" fill="#fff" stroke="#64748b" stroke-width="2"/>
+<rect x="30" y="100" width="560" height="34" rx="12" fill="#f8fafc" stroke="#64748b" stroke-width="2"/>
+<text x="46" y="123" font-size="13.5" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="46" dy="0">localhost:5090  –  Công ty Demo – web chủ giả lập</tspan></text>
+<text x="50" y="170" font-size="15" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="50" dy="0">Đăng nhập bằng tài khoản mẫu</tspan></text>
+<rect x="50" y="186" width="72.0" height="30" rx="6" fill="#fff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="86.0" y="206" font-size="13.5" fill="#2563eb" font-weight="normal" text-anchor="middle"><tspan x="86.0" dy="0">Khách</tspan></text>
+<rect x="130.0" y="186" width="145.6" height="30" rx="6" fill="#fff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="202.8" y="206" font-size="13.5" fill="#2563eb" font-weight="normal" text-anchor="middle"><tspan x="202.8" dy="0">NV Kinh doanh</tspan></text>
+<rect x="283.6" y="186" width="127.19999999999999" height="30" rx="6" fill="#fff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="347.20000000000005" y="206" font-size="13.5" fill="#2563eb" font-weight="normal" text-anchor="middle"><tspan x="347.20000000000005" dy="0">NV Kỹ thuật</tspan></text>
+<rect x="418.8" y="186" width="118.0" height="30" rx="6" fill="#fff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="477.8" y="206" font-size="13.5" fill="#2563eb" font-weight="normal" text-anchor="middle"><tspan x="477.8" dy="0">NV Nhân sự</tspan></text>
+<rect x="50" y="226" width="145.6" height="30" rx="6" fill="#fff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="122.8" y="246" font-size="13.5" fill="#2563eb" font-weight="normal" text-anchor="middle"><tspan x="122.8" dy="0">TP Kinh doanh</tspan></text>
+<rect x="203.6" y="226" width="118.0" height="30" rx="6" fill="#fff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="262.6" y="246" font-size="13.5" fill="#2563eb" font-weight="normal" text-anchor="middle"><tspan x="262.6" dy="0">TP Nhân sự</tspan></text>
+<rect x="329.6" y="226" width="182.39999999999998" height="30" rx="6" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/>
+<text x="420.8" y="246" font-size="13.5" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="420.8" dy="0">Quản trị tích hợp</tspan></text>
+<circle cx="530.0" cy="241" r="13" fill="#dc2626"/>
+<text x="530.0" y="246.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="530.0" dy="0">1</tspan></text>
+<text x="50" y="330" font-size="15" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="50" dy="0">Màn hình theo vai trò</tspan></text>
+<text x="50" y="356" font-size="14" fill="#111827" font-weight="normal" text-anchor="start"><tspan x="50" dy="0">Quản trị tích hợp:</tspan></text>
+<text x="180" y="356" font-size="14" fill="#2563eb" font-weight="bold" text-anchor="start"><tspan x="180" dy="0">mở /ai-admin</tspan></text>
+<line x1="180" y1="360" x2="273" y2="360" stroke="#2563eb" stroke-width="1.5"/>
+<circle cx="298" cy="351" r="13" fill="#dc2626"/>
+<text x="298" y="356.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="298" dy="0">2</tspan></text>
+<rect x="50" y="390" width="520" height="90" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+<text x="64" y="416" font-size="13.5" fill="#dc2626" font-weight="normal" text-anchor="start"><tspan x="64" dy="0">Đừng tự dán token vào ô ở Bước 1. Token chỉ sống 10 phút.</tspan><tspan x="64" dy="20">Báo “cần token vai trò admin” hoặc lỗi 401: quay lại đây,</tspan><tspan x="64" dy="20">bấm lại “Quản trị tích hợp” rồi bấm lại “mở /ai-admin”.</tspan></text>
+<path d="M592,300 L636,300" fill="none" stroke="#dc2626" stroke-width="2" marker-end="url(#mr)"/>
+<text x="598" y="290" font-size="12" fill="#dc2626" font-weight="normal" text-anchor="middle"><tspan x="598" dy="0">tab mới</tspan></text>
+<rect x="640" y="100" width="570" height="400" rx="12" fill="#fff" stroke="#64748b" stroke-width="2"/>
+<rect x="640" y="100" width="570" height="34" rx="12" fill="#f8fafc" stroke="#64748b" stroke-width="2"/>
+<text x="656" y="123" font-size="13.5" fill="#475569" font-weight="normal" text-anchor="start"><tspan x="656" dy="0">localhost:5080/ai-admin/index.html</tspan></text>
+<rect x="652" y="150" width="150" height="32" rx="6" fill="#fff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="664" y="171" font-size="13.5" fill="#111827" font-weight="normal" text-anchor="start"><tspan x="664" dy="0">1 Đăng nhập</tspan></text>
+<rect x="652" y="190" width="150" height="32" rx="6" fill="#fff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="664" y="211" font-size="13.5" fill="#111827" font-weight="normal" text-anchor="start"><tspan x="664" dy="0">2 Phòng ban</tspan></text>
+<rect x="652" y="230" width="150" height="32" rx="6" fill="#fff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="664" y="251" font-size="13.5" fill="#111827" font-weight="normal" text-anchor="start"><tspan x="664" dy="0">3 Phân quyền</tspan></text>
+<rect x="652" y="270" width="150" height="32" rx="6" fill="#fff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="664" y="291" font-size="13.5" fill="#111827" font-weight="normal" text-anchor="start"><tspan x="664" dy="0">4 Nạp tài liệu</tspan></text>
+<rect x="652" y="310" width="150" height="32" rx="6" fill="#fff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="664" y="331" font-size="13.5" fill="#111827" font-weight="normal" text-anchor="start"><tspan x="664" dy="0">5 Dữ liệu sống</tspan></text>
+<rect x="652" y="350" width="150" height="32" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="664" y="371" font-size="13.5" fill="#2563eb" font-weight="bold" text-anchor="start"><tspan x="664" dy="0">6 Tự kiểm tra</tspan></text>
+<rect x="652" y="390" width="150" height="32" rx="6" fill="#fff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="664" y="411" font-size="13.5" fill="#111827" font-weight="normal" text-anchor="start"><tspan x="664" dy="0">Vận hành</tspan></text>
+<circle cx="818" cy="366" r="13" fill="#dc2626"/>
+<text x="818" y="371.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="818" dy="0">3</tspan></text>
+<text x="840" y="170" font-size="16" fill="#111827" font-weight="bold" text-anchor="start"><tspan x="840" dy="0">Bước 6 – Tự kiểm tra lộ dữ liệu</tspan></text>
+<rect x="840" y="188" width="160" height="34" rx="6" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/>
+<text x="920" y="210" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="920" dy="0">Chạy tự kiểm tra</tspan></text>
+<circle cx="1022" cy="205" r="13" fill="#dc2626"/>
+<text x="1022" y="210.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="1022" dy="0">4</tspan></text>
+<rect x="840" y="240" width="350" height="110" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="854" y="266" font-size="13.5" fill="#111827" font-weight="normal" text-anchor="start"><tspan x="854" dy="0">Bảng điểm (ví dụ chế độ offline):</tspan><tspan x="854" dy="21">71 câu · 66 đúng · 0 lộ</tspan><tspan x="854" dy="21">Câu sai thường là câu tiếng Anh khi</tspan><tspan x="854" dy="21">chưa có Gemini. Chỉ cần 0 lộ.</tspan></text>
+<rect x="840" y="370" width="120" height="34" rx="6" fill="#16a34a" stroke="#16a34a" stroke-width="1.5"/>
+<text x="900" y="392" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="900" dy="0">Bật trợ lý</tspan></text>
+<circle cx="982" cy="387" r="13" fill="#dc2626"/>
+<text x="982" y="392.5" font-size="15" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="982" dy="0">5</tspan></text>
+<rect x="1010" y="370" width="120" height="34" rx="6" fill="#dc2626" stroke="#dc2626" stroke-width="1.5"/>
+<text x="1070" y="392" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle"><tspan x="1070" dy="0">Tắt trợ lý</tspan></text>
+<text x="840" y="440" font-size="13.5" fill="#16a34a" font-weight="normal" text-anchor="start"><tspan x="840" dy="0">Trạng thái chuyển sang “đang bật”.</tspan><tspan x="840" dy="20">Quay lại tab 5090, đổi vai trò để hỏi thử.</tspan></text>
+<rect x="30" y="530" width="1180" height="70" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="50" y="558" font-size="14" fill="#111827" font-weight="normal" text-anchor="start"><tspan x="50" dy="0">① Chọn vai trò Quản trị tích hợp   ② Bấm “mở /ai-admin”   ③ Mở mục 6 Tự kiểm tra   ④ Chạy tự kiểm tra (chờ vài giây)   ⑤ Bật trợ lý</tspan><tspan x="50" dy="24">Bật xong một lần là đủ. Trạng thái được lưu trong DB, lần sau chạy start.bat không cần làm lại (trừ khi đã reset dữ liệu).</tspan></text>
+<text x="1220" y="626" font-size="12" fill="#475569" font-weight="normal" text-anchor="end"><tspan x="1220" dy="0">Trợ lý AI phân quyền theo phòng ban · HUTECH IT Got Talent 2026</tspan></text>
+</svg>

@@ -1,40 +1,76 @@
+# Chạy toàn bộ: PostgreSQL 16 + lõi AI (cổng 5080) + web chủ giả lập (cổng 5090).
+# Cùng container PostgreSQL có thêm DB "web_chu_demo" của web chủ giả lập; lõi chỉ đọc DB đó
+# bằng tài khoản ai_readonly (BR04). Đổi sang DB web chủ thật: sửa HOST_DB_CONNECTION.
+# Bí mật chỉ nằm trong .env (không commit). JWT_SIGNING_KEY KHÔNG có giá trị mặc định: thiếu là không chạy.
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: enterprise-ai-postgres
+    container_name: tro-ly-ai-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-enterprise_ai}
+      POSTGRES_DB: ${POSTGRES_DB:-tro_ly_ai}
       POSTGRES_USER: ${POSTGRES_USER:-ai_core}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ai_core_dev_pass}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Thieu POSTGRES_PASSWORD trong .env}
+      HOST_DB_READONLY_PASSWORD: ${HOST_DB_READONLY_PASSWORD:?Thieu HOST_DB_READONLY_PASSWORD trong .env}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./src/CoreApi/Data/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      # DB web chủ giả lập + tài khoản chỉ đọc (chạy 1 lần khi tạo volume)
+      - ./docker/postgres-init/20-web-chu-demo.sh:/docker-entrypoint-initdb.d/20-web-chu-demo.sh:ro
+      - ./sample-data/host-demo:/host-demo:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ai_core} -d ${POSTGRES_DB:-enterprise_ai}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ai_core} -d ${POSTGRES_DB:-tro_ly_ai}"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
 
   core-api:
     build:
-      context: ./src/CoreApi
-      dockerfile: Dockerfile
-    container_name: enterprise-ai-core
+      context: .
+      dockerfile: src/CoreApi/Dockerfile
+    container_name: tro-ly-ai-core
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-enterprise_ai};Username=${POSTGRES_USER:-ai_core};Password=${POSTGRES_PASSWORD:-ai_core_dev_pass}
-      Gemini__ApiKey: ${GEMINI_API_KEY:-}
-      Gemini__Model: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
-      Jwt__SigningKey: ${JWT_SIGNING_KEY:-dev_only_signing_key_change_me_123456}
+      DB_CONNECTION: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tro_ly_ai};Username=${POSTGRES_USER:-ai_core};Password=${POSTGRES_PASSWORD}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?Thieu JWT_SIGNING_KEY trong .env}
+      JWT_ISSUER: ${JWT_ISSUER:-web-chu}
+      JWT_SITE_KEYS: ${JWT_SITE_KEYS:-}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-tro-ly-ai}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5090}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      SEED_SAMPLE_DATA: ${SEED_SAMPLE_DATA:-true}
+      # BR04: DB web chủ đọc bằng tài khoản CHỈ ĐỌC. Để trống => tắt dữ liệu sống.
+      HOST_DB_CONNECTION: ${HOST_DB_CONNECTION:-Host=postgres;Port=5432;Database=web_chu_demo;Username=ai_readonly;Password=${HOST_DB_READONLY_PASSWORD}}
+    # Cho lõi gọi Ollama chạy trên máy chủ (http://host.docker.internal:11434/v1)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "${CORE_PORT:-5080}:8080"
+
+  demo-host:
+    build:
+      context: .
+      dockerfile: src/DemoHost/Dockerfile
+    container_name: tro-ly-ai-demo-host
+    restart: unless-stopped
+    depends_on:
+      - core-api
+    environment:
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?Thieu JWT_SIGNING_KEY trong .env}
+      JWT_ISSUER: ${JWT_ISSUER:-web-chu}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-tro-ly-ai}
+      CORE_PUBLIC_URL: http://localhost:${CORE_PORT:-5080}
+    ports:
+      - "${DEMO_HOST_PORT:-5090}:8080"
 
 volumes:
   pgdata:
