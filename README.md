@@ -145,7 +145,9 @@ một tài khoản chỉ đọc riêng cho mỗi lớp test. Gemini được tha
 | `JWT_ISSUER`, `JWT_AUDIENCE` | không | mặc định `web-chu`, `tro-ly-ai` |
 | `ALLOWED_ORIGINS` | có | origin web chủ được gọi lõi (CORS), cách nhau dấu phẩy |
 | `POSTGRES_PASSWORD` | có | mật khẩu DB lõi |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | không | để trống → chế độ offline |
+| `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` | không | nguồn AI chuẩn OpenAI (Groq, OpenRouter, Gemini, Ollama), ghi bởi `cai-ai.bat`; `AI_API_KEY` để trống với Ollama. Để trống `AI_BASE_URL` → dùng `GEMINI_*` kiểu cũ |
+| `JWT_SITE_KEYS` | không | khóa ký riêng từng website `<mã>:<khóa>,...`, do `cai-dat.bat` ghi; không cấp được `admin` |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | không | kiểu cũ; cả hai nguồn để trống → chế độ offline |
 | `SEED_SAMPLE_DATA` | không | `true` → nạp `sample-data/` khi DB chưa có tài liệu, và whitelist mẫu `sample-data/host-demo/ham-du-lieu-song.json` khi whitelist trống |
 | `HOST_DB_READONLY_PASSWORD` | có (Docker) | mật khẩu tài khoản `ai_readonly` của DB web chủ giả lập, start script tự sinh |
 | `HOST_DB_CONNECTION` | không | chuỗi kết nối DB web chủ bằng **tài khoản chỉ đọc** (PostgreSQL). Docker tự trỏ vào `web_chu_demo`; để trống → tắt dữ liệu sống |

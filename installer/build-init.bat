@@ -14,7 +14,7 @@ if /i "%~1"=="nopause" set "KHONG_PAUSE=1"
 if not exist "%INIT_EXE%" goto CanBuild
 
 rem init.exe da co: cu hon file moi nhat trong src\InitTool (bo qua bin, obj) thi build lai
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$e=Get-Item -LiteralPath $env:INIT_EXE; $n=Get-ChildItem -LiteralPath $env:SRC_DIR -Recurse -File | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($n -and $n.LastWriteTime -gt $e.LastWriteTime) { exit 1 } else { exit 0 }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$e=Get-Item -LiteralPath $env:INIT_EXE; $n=Get-ChildItem -LiteralPath $env:SRC_DIR -Recurse -File | Where-Object { $_.FullName.Substring($env:SRC_DIR.Length) -notmatch '\\(bin|obj)\\' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($n -and $n.LastWriteTime -gt $e.LastWriteTime) { exit 1 } else { exit 0 }"
 if errorlevel 1 goto CanBuild
 echo [OK] init.exe da co
 exit /b 0

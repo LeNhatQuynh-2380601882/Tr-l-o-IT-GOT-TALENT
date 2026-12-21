@@ -47,7 +47,7 @@ if errorlevel 1 goto LoiBuild
 
 echo [4/4] Chay init.exe...
 echo.
-"%INIT_EXE%" cai "%SITE%" --ai-repo "%REPO%"
+"%INIT_EXE%" cai "%SITE%" --ai-repo "%REPO%" --core-url "http://localhost:%CONG_LOI%"
 set "RC=%ERRORLEVEL%"
 echo.
 pause
