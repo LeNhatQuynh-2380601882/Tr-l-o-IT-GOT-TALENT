@@ -113,8 +113,8 @@ public class Tier2Tests : IDisposable
         Assert.Equal("go", r!.Language);
         Assert.Equal("templates/base.html", r.LayoutFile);
         Assert.Equal(Confidence.TrungBinh, r.Confidence);
-        Assert.NotNull(r.AiWrittenEndpoint);
-        Assert.StartsWith("package main", r.AiWrittenEndpoint);
+        // khong bao gio dung code endpoint do AI viet: ngon ngu khac => nguoi dung tu viet theo huong dan
+        Assert.Equal(Tier2AiProposer.ManualTemplate, r.TemplateName);
         Assert.Equal("/api/ai-token", r.EndpointUrl);
         Assert.Equal(new[] { "user", "admin" }, r.Roles);
         Assert.True(File.Exists(Path.Combine(ProfilesDir, "tu-sinh", "unknown-go.yaml")));
@@ -157,15 +157,24 @@ public class Tier2Tests : IDisposable
         var r = await Proposer(new FakeChatAi(json)).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "TestAI", CancellationToken.None);
 
         Assert.NotNull(r);
-        Assert.Null(r!.AiWrittenEndpoint);
-        Assert.Equal("php", r.TemplateName);
+        Assert.Equal("php", r!.TemplateName);
     }
 
     [Fact]
-    public async Task Unknown_language_without_endpoint_code_is_rejected()
+    public async Task Unknown_language_without_endpoint_code_is_accepted_as_manual()
     {
         var json = GoJson.Replace("\"endpoint_code\":\"package main\\n// token endpoint\"", "\"endpoint_code\":null");
-        Assert.Null(await Proposer(new FakeChatAi(json)).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None));
+        var r = await Proposer(new FakeChatAi(json)).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None);
+        Assert.NotNull(r);
+        Assert.Equal(Tier2AiProposer.ManualTemplate, r!.TemplateName);
+    }
+
+    [Fact]
+    public async Task Prompt_never_asks_ai_to_write_endpoint_code()
+    {
+        var ai = new FakeChatAi(GoJson);
+        await Proposer(ai).ProposeAsync(ProjectScanner.Scan(Fixture("unknown-go")), "T", CancellationToken.None);
+        Assert.DoesNotContain("endpoint_code", Assert.Single(ai.Prompts));
     }
 
     [Theory]

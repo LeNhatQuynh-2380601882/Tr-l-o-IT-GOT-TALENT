@@ -27,7 +27,9 @@ public static class Tier3Questions
     public const int MaxAttempts = 10;
     private const long MaxReadBytes = 512 * 1024;
 
-    private static readonly string[] Languages = { "php", "csharp", "node", "python" };
+    /// <summary>"khac": ngon ngu khong co mau; init chi chen widget + file khoa va in huong dan tu viet endpoint.</summary>
+    public const string OtherLanguage = "khac";
+    private static readonly string[] Languages = { "php", "csharp", "node", "python", OtherLanguage };
     private static readonly string[] AiRoles = { "guest", "staff", "manager" };
     private static readonly string[] AiRoleLabels =
     {
@@ -48,10 +50,16 @@ public static class Tier3Questions
             layout = AskValid<string>(io, "Duong dan file layout chung cua website (file co the </body>), tinh tu thu muc goc, vi du views/footer.php", null,
                 raw => ValidateLayout(raw, scan));
 
+        // Ngon ngu tu viet endpoint: bieu thuc khong duoc chen vao code nao nen khong hoi; hoi URL endpoint se tu viet.
+        var manual = Plan.ChangePlanner.IsManual(d);
+        var endpointUrl = d.EndpointUrl;
+        if (manual && d.ProfileName == BlankProfile)
+            endpointUrl = AskValid<string>(io, "URL cua endpoint token ban se tu viet tren website (bat dau bang /)", "/api/ai-token", ValidateEndpointUrl);
+
         var userId = d.UserIdExpr
-            ?? AskExpression(io, d.Language, "Bieu thuc lay ma nguoi dung dang nhap");
+            ?? (manual ? null : AskExpression(io, d.Language, "Bieu thuc lay ma nguoi dung dang nhap"));
         var role = d.RoleExpr
-            ?? AskExpression(io, d.Language, "Bieu thuc lay vai tro cua nguoi dung dang nhap");
+            ?? (manual ? null : AskExpression(io, d.Language, "Bieu thuc lay vai tro cua nguoi dung dang nhap"));
 
         IReadOnlyList<string> roles = FromDetection(d.Roles, "vai tro", io);
         if (roles.Count == 0)
@@ -112,6 +120,7 @@ public static class Tier3Questions
         var detection = d with
         {
             LayoutFile = layout,
+            EndpointUrl = endpointUrl,
             UserIdExpr = userId,
             RoleExpr = role,
             Roles = roles,
@@ -123,9 +132,11 @@ public static class Tier3Questions
 
     // ---------- khoi tao khi chua nhan dien duoc gi ----------
 
+    private const string BlankProfile = "hoi-nguoi-dung";
+
     private static DetectionResult NewBlank(ProjectScan scan, IConsoleIO io)
     {
-        var index = io.Choose("Website viet bang ngon ngu nao?", new[] { "PHP", "C# (ASP.NET)", "Node.js", "Python" });
+        var index = io.Choose("Website viet bang ngon ngu nao?", new[] { "PHP", "C# (ASP.NET)", "Node.js", "Python", "Khac (tu viet endpoint)" });
         if (index < 0 || index >= Languages.Length) throw new InvalidOperationException("Khong nhan duoc lua chon ngon ngu.");
         var language = Languages[index];
 
@@ -134,11 +145,12 @@ public static class Tier3Questions
             "php" => ("api/ai-token.php", "/api/ai-token.php", "php"),
             "csharp" => ("Controllers/AiTokenController.cs", "/api/ai-token", "aspnet"),
             "node" => ("routes/ai-token.js", "/api/ai-token", "node"),
+            OtherLanguage => ("", "/api/ai-token", Tier2AiProposer.ManualTemplate), // khong tao file endpoint
             _ => ("ai_token.py", "/api/ai-token", scan.Files.Any(f => f.EndsWith("manage.py", StringComparison.OrdinalIgnoreCase)) ? "python-django" : "python-flask"),
         };
 
         return new DetectionResult(
-            ProfileName: "hoi-nguoi-dung",
+            ProfileName: BlankProfile,
             Language: language,
             Confidence: Confidence.Thap,
             LayoutFile: null,
@@ -151,7 +163,6 @@ public static class Tier3Questions
             EndpointUrl: url,
             TemplateName: template,
             Registration: null,
-            AiWrittenEndpoint: null,
             Notes: new[] { "Thong tin do nguoi dung nhap tay." });
     }
 
@@ -244,6 +255,15 @@ public static class Tier3Questions
 
     private static string Slug(string value)
         => Regex.Replace(value.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+
+    private static (string? Value, string? Error) ValidateEndpointUrl(string raw)
+    {
+        var url = raw.Trim();
+        return url.StartsWith('/') && !url.StartsWith("//", StringComparison.Ordinal) && url.Length <= 200
+               && !url.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c is '"' or '\'' or '<' or '>' or '\\')
+            ? (url, null)
+            : (null, $"URL '{url}' khong hop le: phai bat dau bang / (vi du /api/ai-token), khong co khoang trang hay dau nhay.");
+    }
 
     // ---------- origin ----------
 

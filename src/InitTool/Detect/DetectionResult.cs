@@ -18,5 +18,4 @@ public sealed record DetectionResult(
     string EndpointUrl,
     string TemplateName,
     Registration? Registration,
-    string? AiWrittenEndpoint,
     IReadOnlyList<string> Notes);

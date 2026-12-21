@@ -91,7 +91,6 @@ public static class Tier1Detector
             EndpointUrl: profile.Endpoint.Url,
             TemplateName: profile.Endpoint.Mau,
             Registration: registration,
-            AiWrittenEndpoint: null,
             Notes: notes);
     }
 

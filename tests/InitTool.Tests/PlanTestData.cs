@@ -35,7 +35,7 @@ internal static class PlanTestData
 
     /// <summary>Detection chuan cho tung mau (php | aspnet | node | python-flask | python-django).</summary>
     public static DetectionResult Detection(string template, bool withRoleDept = true, Registration? registration = null,
-        string? aiCode = null, string profileName = "test")
+        string profileName = "test")
     {
         var (lang, path, url, user, role, dept) = template switch
         {
@@ -49,7 +49,7 @@ internal static class PlanTestData
         };
         return new DetectionResult(profileName, lang, Confidence.Cao, LayoutPath, user,
             withRoleDept ? role : null, withRoleDept ? dept : null,
-            new[] { "it", "user" }, new[] { "IT" }, path, url, template, registration, aiCode, Array.Empty<string>());
+            new[] { "it", "user" }, new[] { "IT" }, path, url, template, registration, Array.Empty<string>());
     }
 
     public static IntegrationAnswers Answers(DetectionResult d, bool perUser = false,
@@ -63,8 +63,9 @@ internal static class PlanTestData
             new[] { ("ky-thuat", "Ky thuat") });
     }
 
-    public static ChangeSet PlanOf(DirectoryInfo root, IntegrationAnswers a)
-        => ChangePlanner.Plan(a, ProjectScanner.Scan(root.FullName), CoreUrl, ProfilesDir);
+    public static ChangeSet PlanOf(DirectoryInfo root, IntegrationAnswers a,
+        string issuer = TemplateRenderer.Issuer, string audience = TemplateRenderer.Audience)
+        => ChangePlanner.Plan(a, ProjectScanner.Scan(root.FullName), CoreUrl, ProfilesDir, issuer, audience);
 
     /// <summary>Ghi moi FileChange cua ChangeSet vao thu muc (giong buoc ap dung that).</summary>
     public static void Apply(DirectoryInfo root, ChangeSet cs)

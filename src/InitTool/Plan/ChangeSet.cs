@@ -1,6 +1,6 @@
 namespace InitTool.Plan;
 
-/// <summary>Mot file se duoc tao (OldContent = null) hoac sua. AiWritten: noi dung co gia tri do AI de xuat.</summary>
+/// <summary>Mot file se duoc tao (OldContent = null) hoac sua. AiWritten: noi dung co bieu thuc/duong dan do AI de xuat (AI khong viet code).</summary>
 public sealed record FileChange(string RelPath, string? OldContent, string NewContent, bool AiWritten)
 {
     // ToString sinh tu dong se in ca NewContent (co the chua khoa): chi in ten, co AI va do dai.

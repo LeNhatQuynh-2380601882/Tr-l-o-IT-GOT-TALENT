@@ -2,7 +2,7 @@ using InitTool.Io;
 
 namespace InitTool.Plan;
 
-/// <summary>In diff dong kieu unified cho moi thay doi; che khoa website; danh dau file co noi dung do AI de xuat.</summary>
+/// <summary>In diff dong kieu unified cho moi thay doi; che khoa website; danh dau file co bieu thuc/duong dan do AI de xuat.</summary>
 public static class DiffPrinter
 {
     private const int Context = 3;
@@ -22,7 +22,8 @@ public static class DiffPrinter
             var ops = Diff(oldLines, newLines);
             if (ops.All(o => o.Op == Op.Equal) && f.OldContent is not null) continue;
 
-            if (f.AiWritten) io.Warn(Mask("CODE DO AI VIET, CAN KIEM TRA: " + f.RelPath));
+            // AI chi de xuat duong dan/bieu thuc/vai tro (khong bao gio viet code endpoint)
+            if (f.AiWritten) io.Warn(Mask("NOI DUNG CO BIEU THUC/DUONG DAN DO AI DE XUAT, CAN KIEM TRA: " + f.RelPath));
             io.Info(Mask(f.OldContent is null ? "--- /dev/null" : "--- a/" + f.RelPath));
             io.Info(Mask("+++ b/" + f.RelPath + (f.AiWritten ? " " + AiMarker : "")));
 

@@ -18,6 +18,9 @@ namespace InitTool.Detect;
 /// </summary>
 public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDir)
 {
+    /// <summary>Ten mau cho ngon ngu khong co mau da test: init khong sinh code endpoint, chi in huong dan tu viet.</summary>
+    public const string ManualTemplate = "tu-viet";
+
     public const int MaxCandidateFiles = 8;
     public const int MaxCharsPerFile = 12_000;
     public const int MaxTreeLines = 400;
@@ -43,8 +46,8 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
         "department_values": array of department codes used by the site;
         "endpoint_path": relative path of a NEW file to create that serves the token endpoint;
         "endpoint_url": URL path of that endpoint, starting with "/";
-        "registration": null, or {"file": existing relative path, "insert_after_regex": regex of the line after which to insert, "line": the code line to insert} used to register the new route;
-        "endpoint_code": complete source code of the token endpoint, ONLY when language is not php, csharp, node or python, otherwise null.
+        "registration": null, or {"file": existing relative path, "insert_after_regex": regex of the line after which to insert, "line": the code line to insert} used to register the new route.
+        Do not write any endpoint source code: the tool only uses paths, expressions and role names from your answer.
         Use only paths that appear in the file tree. Never use absolute paths or "..". Do not invent secrets.
         """;
 
@@ -221,12 +224,8 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
                 registration = new Registration(regFile, regex, line);
         }
 
-        var endpointCode = known ? null : Str(root, "endpoint_code");
-        if (!known && string.IsNullOrWhiteSpace(endpointCode))
-        {
-            reason = "ngon ngu la nhung khong co endpoint_code.";
-            return null;
-        }
+        // Ngon ngu khac: KHONG dung code endpoint do AI viet (ke ca khi AI tu gui); nguoi dung tu viet theo huong dan.
+        if (!known) notes.Add($"Ngon ngu '{language}' khong co mau da kiem thu: init chi chen widget va in huong dan tu viet endpoint.");
 
         if (layout is null) notes.Add("AI khong chi ra file layout.");
 
@@ -242,9 +241,8 @@ public sealed class Tier2AiProposer(IChatAi ai, IConsoleIO io, string profilesDi
             DepartmentValues: Strings(root, "department_values"),
             EndpointPath: endpointPath,
             EndpointUrl: endpointUrl,
-            TemplateName: known ? TemplateFor(language, scan) : "ai",
+            TemplateName: known ? TemplateFor(language, scan) : ManualTemplate,
             Registration: registration,
-            AiWrittenEndpoint: endpointCode,
             Notes: notes);
     }
 

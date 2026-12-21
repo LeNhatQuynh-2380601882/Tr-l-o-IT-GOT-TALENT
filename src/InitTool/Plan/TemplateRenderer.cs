@@ -14,6 +14,7 @@ namespace InitTool.Plan;
 /// </summary>
 public static class TemplateRenderer
 {
+    /// <summary>Mac dinh khi .env cua loi khong co JWT_ISSUER / JWT_AUDIENCE (giong CoreOptions).</summary>
     public const string Issuer = "web-chu";
     public const string Audience = "tro-ly-ai";
 
@@ -33,8 +34,12 @@ public static class TemplateRenderer
             ? "'" + value.Replace("\\", "\\\\").Replace("'", "\\'") + "'"
             : JsonSerializer.Serialize(value, JsonLiteral); // JSON la literal hop le cua JS, Python va C#
 
-    /// <summary>keyFileRelative: duong dan file khoa, tinh tu thu muc cua file endpoint (C#: tu thu muc goc cua ung dung).</summary>
-    public static Dictionary<string, string> BuildValues(IntegrationAnswers a, string keyFileRelative)
+    /// <summary>
+    /// keyFileRelative: duong dan file khoa, tinh tu thu muc cua file endpoint (C#: tu thu muc goc cua ung dung).
+    /// issuer/audience: gia tri loi dang kiem (JWT_ISSUER/JWT_AUDIENCE trong .env cua repo AI).
+    /// </summary>
+    public static Dictionary<string, string> BuildValues(IntegrationAnswers a, string keyFileRelative,
+        string issuer = Issuer, string audience = Audience)
     {
         var d = a.Detection;
         var lang = d.Language;
@@ -53,8 +58,8 @@ public static class TemplateRenderer
         return new Dictionary<string, string>
         {
             ["SITE_ID"] = Literal(lang, a.SiteId),
-            ["ISSUER"] = Literal(lang, Issuer),
-            ["AUDIENCE"] = Literal(lang, Audience),
+            ["ISSUER"] = Literal(lang, issuer),
+            ["AUDIENCE"] = Literal(lang, audience),
             ["KEY_FILE"] = Literal(lang, keyFileRelative),
             ["ENDPOINT_URL"] = Literal(lang, d.EndpointUrl),
             ["USER_ID_EXPR"] = Code(d.UserIdExpr),

@@ -57,8 +57,9 @@ public class DiffPrinterTests
         }, Array.Empty<string>(), Key);
         DiffPrinter.Print(cs, io);
 
-        Assert.Equal(new[] { "CODE DO AI VIET, CAN KIEM TRA: ai_token.go" }, io.Warnings);
-        var warnAt = io.Output.IndexOf("CODE DO AI VIET, CAN KIEM TRA: ai_token.go");
+        // AI chi de xuat bieu thuc/duong dan (khong bao gio viet code endpoint): canh bao noi dung ro dieu do
+        Assert.Equal(new[] { "NOI DUNG CO BIEU THUC/DUONG DAN DO AI DE XUAT, CAN KIEM TRA: ai_token.go" }, io.Warnings);
+        var warnAt = io.Output.IndexOf("NOI DUNG CO BIEU THUC/DUONG DAN DO AI DE XUAT, CAN KIEM TRA: ai_token.go");
         var diffAt = io.Output.FindIndex(l => l.StartsWith("+++ b/ai_token.go"));
         Assert.True(warnAt >= 0 && warnAt < diffAt);
         Assert.Contains(io.Output, l => l.StartsWith("+++ b/ai_token.go") && l.Contains("[AI de xuat"));

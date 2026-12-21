@@ -27,7 +27,7 @@ public class Tier3Tests : IDisposable
     private static DetectionResult Detected(string language = "php", string? layout = "views/footer.php", string? userId = "$_SESSION['user_id']",
         string? role = "$_SESSION['role']", string? dept = null, string[]? roles = null, string[]? depts = null) =>
         new("php", language, Confidence.Cao, layout, userId, role, dept, roles ?? new[] { "user", "it" }, depts ?? Array.Empty<string>(),
-            "api/ai-token.php", "/api/ai-token.php", "php", null, null, Array.Empty<string>());
+            "api/ai-token.php", "/api/ai-token.php", "php", null, Array.Empty<string>());
 
     [Fact]
     public void Asks_missing_layout_and_user_expr()
@@ -188,19 +188,37 @@ public class Tier3Tests : IDisposable
         Assert.Single(io.Warnings, w => w.Contains("khong an toan"));
     }
 
-    [Theory]
-    [InlineData("a;b")]
-    [InlineData("a`b")]
-    [InlineData("a\nb")]
-    [InlineData("a__b")]
-    public void Unknown_language_still_rejects_dangerous_characters(string bad)
+    [Fact] // ngon ngu khac: init khong sinh code nen khong hoi bieu thuc (nguoi dung tu viet endpoint theo huong dan)
+    public void Unknown_language_does_not_ask_expressions()
     {
-        var io = new ScriptedConsoleIO().Pick(1, 1).Answer(bad, "r.Context().Value(\"uid\")");
+        var io = new ScriptedConsoleIO().Pick(1, 0).Answer("ky-thuat", "Ky thuat", "http://localhost:8080");
 
-        var result = Tier3Questions.Complete(Detected(language: "go", userId: null), PhpSite(), io);
+        var result = Tier3Questions.Complete(Detected(language: "go", userId: null, role: null), PhpSite(), io);
 
-        Assert.Equal("r.Context().Value(\"uid\")", result.Detection.UserIdExpr);
-        Assert.Single(io.Warnings, w => w.Contains("khong an toan"));
+        Assert.Null(result.Detection.UserIdExpr);
+        Assert.DoesNotContain(io.Asked, a => a.Question.Contains("Bieu thuc"));
+        Assert.Equal(new RoleMapping("staff", "ky-thuat"), result.RoleMap["user"]);
+    }
+
+    [Fact]
+    public void Blank_site_can_choose_other_language_and_write_endpoint_itself()
+    {
+        var io = new ScriptedConsoleIO()
+            .Pick(4, 1, 0) // Khac; it -> staff; user -> guest
+            .Answer("views/footer.php", "token", "/api/token", // URL sai (thieu /) roi dung
+                    "it, user", "ky-thuat", "Ky thuat", "http://localhost:8080");
+
+        var result = Tier3Questions.Complete(null, PhpSite(), io);
+
+        Assert.Contains("Khac (tu viet endpoint)", io.ChooseOptions);
+        Assert.Equal("khac", result.Detection.Language);
+        Assert.Equal(Tier2AiProposer.ManualTemplate, result.Detection.TemplateName);
+        Assert.Equal("/api/token", result.Detection.EndpointUrl);
+        Assert.Equal("", result.Detection.EndpointPath);
+        Assert.Null(result.Detection.UserIdExpr);
+        Assert.DoesNotContain(io.Asked, a => a.Question.Contains("Bieu thuc"));
+        Assert.Contains(io.Warnings, w => w.Contains("token"));
+        Assert.Equal(new RoleMapping("staff", "ky-thuat"), result.RoleMap["it"]);
     }
 
     [Fact]

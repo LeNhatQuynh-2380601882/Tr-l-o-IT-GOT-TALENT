@@ -281,6 +281,41 @@ public class CliTests : IDisposable
     }
 
     [RuntimeFact("git")]
+    public async Task Cli_cai_go_project_with_other_language_writes_no_endpoint_code()
+    {
+        // website Go, khong co AI: chon "Khac (tu viet endpoint)" => chi chen widget + file khoa + huong dan JWT
+        Directory.Delete(_site, true);
+        CopyDir(Path.Combine(AppContext.BaseDirectory, "fixtures", "unknown-go"), _site);
+        GitInit();
+        var io = new ScriptedConsoleIO(true).Pick(4, 0, 1)
+            .Answer("templates/base.html", "", "user, nv", "ky-thuat", "Ky thuat", Origin);
+
+        Assert.Equal(0, await Run(io, Cai()));
+
+        var status = Git("status", "--porcelain", "--untracked-files=all");
+        Assert.Contains("templates/base.html", status);
+        Assert.True(File.Exists(Path.Combine(_site, ".env.tro-ly-ai"))); // file khoa (da gitignore)
+        Assert.Equal(new[] { "M templates/base.html", "?? .gitignore" }, status.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        Assert.False(Directory.Exists(Path.Combine(_site, "routes")));
+        Assert.Contains(io.Output, l => l.Contains("HS256") && l.Contains("Cache-Control: no-store"));
+        Assert.DoesNotContain(io.Warnings, l => l.Contains("CODE DO AI"));
+    }
+
+    [RuntimeFact("git")]
+    public async Task Cli_cai_uses_jwt_issuer_and_audience_from_env()
+    {
+        WriteEnv("JWT_SIGNING_KEY=" + MainKey + "\r\nJWT_ISSUER=\"iss-rieng\"\r\nJWT_AUDIENCE=aud-rieng\r\nALLOWED_ORIGINS=\r\nJWT_SITE_KEYS=\r\n");
+        GitInit();
+
+        Assert.Equal(0, await Run(Script(), Cai()));
+
+        var ep = File.ReadAllText(Path.Combine(_site, "api", "ai-token.php"));
+        Assert.Contains("'iss-rieng'", ep);
+        Assert.Contains("'aud-rieng'", ep);
+        Assert.DoesNotContain("web-chu", ep);
+    }
+
+    [RuntimeFact("git")]
     public async Task Cli_go_keeps_origin_that_was_allowed_before_install()
     {
         WriteEnv("JWT_SIGNING_KEY=" + MainKey + "\r\nALLOWED_ORIGINS=http://localhost:5090," + Origin + "\r\nJWT_SITE_KEYS=\r\n");

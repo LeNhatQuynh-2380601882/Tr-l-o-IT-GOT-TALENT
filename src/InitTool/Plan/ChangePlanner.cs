@@ -26,34 +26,36 @@ public static class ChangePlanner
         ["python-django"] = "python/ai_token_django.py.tmpl",
     };
 
-    public static ChangeSet Plan(IntegrationAnswers a, ProjectScan scan, string coreUrl, string profilesDir)
+    public static ChangeSet Plan(IntegrationAnswers a, ProjectScan scan, string coreUrl, string profilesDir,
+        string issuer = TemplateRenderer.Issuer, string audience = TemplateRenderer.Audience)
     {
         var d = a.Detection;
         var root = Path.GetFullPath(scan.Root);
         var origin = ValidateCoreUrl(coreUrl);
-        var aiSourced = d.ProfileName.StartsWith("tu-sinh-", StringComparison.Ordinal) || d.TemplateName == "ai";
+        // AiWritten chi con nghia: duong dan/bieu thuc do AI de xuat (ho so tu sinh). AI KHONG BAO GIO viet code endpoint.
+        var aiSourced = d.ProfileName.StartsWith("tu-sinh-", StringComparison.Ordinal);
+        var manual = IsManual(d);
 
-        var endpointRel = NormalizeRel(d.EndpointPath, "duong dan file endpoint");
         var keyFileRel = KeyFileFor(d.Language);
-        if (endpointRel.Equals(keyFileRel, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"File endpoint trung ten file khoa '{keyFileRel}'.");
-        RefuseExisting(root, endpointRel, "file endpoint");
         RefuseExisting(root, keyFileRel, "file khoa");
 
         var siteKey = NewSiteKey();
         var files = new List<FileChange>();
         var notes = new List<string>();
 
-        // 1. file endpoint (moi)
-        string endpointCode;
-        if (d.AiWrittenEndpoint is not null)
-            endpointCode = d.AiWrittenEndpoint;
+        // 1. file endpoint (moi) - chi voi 4 loai co mau da test; ngon ngu khac: nguoi dung tu viet theo huong dan
+        if (manual)
+            notes.Add(ManualJwtGuide(a, keyFileRel, issuer, audience));
         else
         {
-            var values = TemplateRenderer.BuildValues(a, KeyFileRelativeTo(endpointRel, keyFileRel, d.Language));
-            endpointCode = TemplateRenderer.Render(LoadTemplate(profilesDir, d.TemplateName), values);
+            var endpointRel = NormalizeRel(d.EndpointPath, "duong dan file endpoint");
+            if (endpointRel.Equals(keyFileRel, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"File endpoint trung ten file khoa '{keyFileRel}'.");
+            RefuseExisting(root, endpointRel, "file endpoint");
+            var values = TemplateRenderer.BuildValues(a, KeyFileRelativeTo(endpointRel, keyFileRel, d.Language), issuer, audience);
+            var endpointCode = TemplateRenderer.Render(LoadTemplate(profilesDir, d.TemplateName), values);
+            files.Add(new FileChange(endpointRel, null, endpointCode, aiSourced));
         }
-        files.Add(new FileChange(endpointRel, null, endpointCode, d.AiWrittenEndpoint is not null || aiSourced));
 
         // 2. file khoa (moi) - khoa chi nam o day, ma nguon doc no luc chay
         files.Add(new FileChange(keyFileRel, null, KeyFileContent(d.Language, siteKey, a.SiteId), false));
@@ -70,8 +72,9 @@ public static class ChangePlanner
             edits[layoutRel] = (layoutOld, layoutOld[..at] + WidgetTag(origin, d.EndpointUrl) + layoutOld[at..], false);
         }
 
-        // 4. dang ky route (neu ho so/AI co dong dang ky)
-        if (d.Registration is { } reg)
+        // 4. dang ky route (neu ho so/AI co dong dang ky); ngon ngu tu viet: nguoi dung tu dang ky
+        if (manual) { }
+        else if (d.Registration is { } reg)
         {
             var regRel = NormalizeRel(reg.File, "file dang ky route");
             var current = edits.TryGetValue(regRel, out var e) ? e.New : TryReadExisting(root, regRel);
@@ -101,6 +104,48 @@ public static class ChangePlanner
             files.Add(new FileChange(rel, oldText, newText, ai));
 
         return new ChangeSet(files, new[] { keyFileRel, BackupIgnore }, siteKey) { ManualNotes = notes };
+    }
+
+    // ---------- ngon ngu khac: huong dan tu viet endpoint ----------
+
+    /// <summary>Ngon ngu khong co mau da test (ngoai php/csharp/node/python) hoac nguoi dung chon "Khac".</summary>
+    public static bool IsManual(DetectionResult d)
+        => d.TemplateName == Detect.Tier2AiProposer.ManualTemplate || d.Language is not ("php" or "csharp" or "node" or "python");
+
+    /// <summary>Huong dan JWT day du de nguoi dung tu viet endpoint. Khong chua khoa (chi ten file khoa).</summary>
+    private static string ManualJwtGuide(IntegrationAnswers a, string keyFileRel, string issuer, string audience)
+    {
+        var d = a.Detection;
+        var url = d.EndpointUrl;
+        var full = a.SiteOrigin.TrimEnd('/') + url;
+        var nl = Environment.NewLine;
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"TU VIET ENDPOINT TOKEN (ngon ngu '{d.Language}' khong co mau da kiem thu; init KHONG sinh code, ke ca code do AI viet):").Append(nl);
+        sb.Append($"    1. Tao endpoint GET {url} (URL day du: {full}); widget da duoc chen voi data-token-url=\"{url}\".").Append(nl);
+        if (!string.IsNullOrEmpty(d.EndpointPath)) sb.Append($"       Goi y file: {d.EndpointPath}.").Append(nl);
+        sb.Append($"    2. Doc khoa luc chay tu file '{keyFileRel}' (TRO_LY_AI_KEY = khoa ky, TRO_LY_AI_KID = ma website '{a.SiteId}'). "
+                  + "Khong viet cung khoa trong code, khong commit file nay (da them vao .gitignore), khong cho may chu web phuc vu file nay.").Append(nl);
+        sb.Append("    3. Nguoi chua dang nhap: tra {\"token\": null}.").Append(nl);
+        sb.Append("    4. Da dang nhap: ky JWT HS256 bang khoa tren.").Append(nl);
+        sb.Append($"       header: {{\"alg\":\"HS256\",\"typ\":\"JWT\",\"kid\":\"{a.SiteId}\"}}").Append(nl);
+        sb.Append("       claim: sub = ma nguoi dung (chuoi); role = guest | staff | manager theo bang quy doi duoi day; "
+                  + "department_code = ma phong ban cua tro ly (null neu Khach);").Append(nl);
+        sb.Append($"              \"iss\": \"{issuer}\"; \"aud\": \"{audience}\"; iat = gio hien tai (giay Unix); nbf = iat; exp = iat + 600.").Append(nl);
+        sb.Append("    5. KHONG BAO GIO dat role = admin (khoa website khong cap duoc quyen quan tri; loi se coi la Khach). "
+                  + "Vai tro khong co trong bang quy doi: tra {\"token\": null}.").Append(nl);
+        sb.Append("    6. Tra JSON {\"token\": \"<jwt>\"} (hoac {\"token\": null}) voi header Content-Type: application/json va Cache-Control: no-store.").Append(nl);
+        sb.Append("    Bang quy doi vai tro (vai tro website -> vai tro tro ly, phong ban):").Append(nl);
+        foreach (var (siteRole, m) in a.RoleMap)
+            sb.Append($"       '{(siteRole.Length == 0 ? "(chua dang nhap)" : siteRole)}' -> {m.AiRole}{(m.DepartmentCode is null ? "" : ", phong '" + m.DepartmentCode + "'")}").Append(nl);
+        if (a.DepartmentPerUser && a.DepartmentMap.Count > 0)
+        {
+            sb.Append("    Phong ban theo tung nguoi (gia tri website -> department_code):").Append(nl);
+            foreach (var (v, code) in a.DepartmentMap) sb.Append($"       '{v}' -> '{code}'").Append(nl);
+        }
+        if (d.UserIdExpr is not null || d.RoleExpr is not null || d.DepartmentExpr is not null)
+            sb.Append($"    Goi y (chua kiem tra): ma nguoi dung = {d.UserIdExpr ?? "?"}; vai tro = {d.RoleExpr ?? "?"}; phong ban = {d.DepartmentExpr ?? "?"}.").Append(nl);
+        sb.Append("    Kiem tra: dang nhap website, mo " + full + " phai thay token; giai ma tai jwt.io: header co kid, exp - iat = 600.");
+        return sb.ToString();
     }
 
     // ---------- khoa ----------

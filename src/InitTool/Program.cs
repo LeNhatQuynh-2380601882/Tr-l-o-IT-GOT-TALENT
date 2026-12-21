@@ -170,7 +170,9 @@ public static class Program
                     + "con khong, dat ten khac bang --site-id <ten-khac> (chu thuong, so, gach noi).");
             return Cancelled;
         }
-        var cs = ChangePlanner.Plan(answers, scan, o.CoreUrl, profilesDir);
+        // iss/aud phai khop gia tri loi dang kiem (JWT_ISSUER/JWT_AUDIENCE trong .env), khong phai hang so mac dinh
+        var (issuer, audience) = IssuerAudience(env);
+        var cs = ChangePlanner.Plan(answers, scan, o.CoreUrl, profilesDir, issuer, audience);
 
         DiffPrinter.Print(cs, io);
         PrintNotes(io, cs.ManualNotes);
@@ -186,8 +188,7 @@ public static class Program
         io.Info($"Da cai vao website: {manifest.Added.Count} file moi, {manifest.Modified.Count} file duoc sua. Ban sao luu nam trong {Installer.BackupDirName}/.");
 
         // Tu day website da bi sua: moi loi phai noi ro da cai gi va cach go.
-        var admin = new CoreAdminClient(http(), o.CoreUrl, mainKey, env.GetValue("JWT_ISSUER").NullIfEmpty() ?? TemplateRenderer.Issuer,
-            env.GetValue("JWT_AUDIENCE").NullIfEmpty() ?? TemplateRenderer.Audience);
+        var admin = new CoreAdminClient(http(), o.CoreUrl, mainKey, issuer, audience);
         IReadOnlyList<string> sharedDepartments;
         try
         {
@@ -269,8 +270,8 @@ public static class Program
         var mainKey = ReadMainKey(env, aiRepo, io);
         if (mainKey is null) return Failed;
 
-        var admin = new CoreAdminClient(http(), o.CoreUrl, mainKey, env.GetValue("JWT_ISSUER").NullIfEmpty() ?? TemplateRenderer.Issuer,
-            env.GetValue("JWT_AUDIENCE").NullIfEmpty() ?? TemplateRenderer.Audience);
+        var (issuer, audience) = IssuerAudience(env);
+        var admin = new CoreAdminClient(http(), o.CoreUrl, mainKey, issuer, audience);
         PrintAdminLink(io, admin, TimeSpan.FromHours(o.Hours));
         return Ok;
     }
@@ -292,6 +293,11 @@ public static class Program
         }
         return full;
     }
+
+    /// <summary>iss/aud loi dang kiem: JWT_ISSUER/JWT_AUDIENCE trong .env, thieu thi mac dinh nhu CoreOptions.</summary>
+    private static (string Issuer, string Audience) IssuerAudience(EnvFile env)
+        => (env.GetValue("JWT_ISSUER").NullIfEmpty() ?? TemplateRenderer.Issuer,
+            env.GetValue("JWT_AUDIENCE").NullIfEmpty() ?? TemplateRenderer.Audience);
 
     /// <summary>JWT_SIGNING_KEY (khoa chinh) tu .env cua repo AI; thieu/ngan/mau thi bao loi, khong bao gio in gia tri.</summary>
     private static string? ReadMainKey(EnvFile env, string aiRepo, IConsoleIO io)

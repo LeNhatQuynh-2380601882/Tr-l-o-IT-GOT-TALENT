@@ -82,16 +82,49 @@ public class PlannerTests
         Assert.NotEqual(a, b);
     }
 
-    [Fact]
-    public void Ai_written_endpoint_flagged()
+    [Theory] // ngon ngu ngoai php/csharp/node/python: khong sinh file endpoint, chi widget + file khoa + huong dan JWT day du
+    [InlineData("go", "ai_token.go")]
+    [InlineData("khac", "")]
+    public void Unknown_language_plans_widget_key_file_and_jwt_guide_only(string language, string endpointPath)
     {
         var root = NewProject();
-        var d = Detection("ai", aiCode: "package main // ma do AI viet");
-        var cs = PlanOf(root, Answers(d));
-        var ep = cs.Files.Single(f => f.RelPath == "ai_token.go");
-        Assert.True(ep.AiWritten);
-        Assert.Equal("package main // ma do AI viet", ep.NewContent);
+        var d = Detection("tu-viet") with { Language = language, EndpointPath = endpointPath };
+
+        var cs = PlanOf(root, Answers(d), "iss-rieng", "aud-rieng");
+
+        Assert.Equal(new[] { ".env.tro-ly-ai", LayoutPath }, cs.Files.Select(f => f.RelPath).OrderBy(x => x, StringComparer.Ordinal));
+        Assert.DoesNotContain(cs.Files, f => f.RelPath.EndsWith(".go") || f.RelPath.EndsWith(".js"));
+        Assert.Contains("data-token-url=\"/api/ai-token\"", cs.Files.Single(f => f.RelPath == LayoutPath).NewContent);
         Assert.Contains(".env.tro-ly-ai", cs.GitignoreLines);
+        Assert.Contains(ChangePlanner.BackupIgnore, cs.GitignoreLines);
+
+        var guide = Assert.Single(cs.ManualNotes, n => n.Contains("HS256"));
+        foreach (var must in new[]
+        {
+            "\"alg\":\"HS256\"", "\"typ\":\"JWT\"", "\"kid\":\"site-1\"",
+            "sub", "role", "department_code", "\"iss\": \"iss-rieng\"", "\"aud\": \"aud-rieng\"", "iat", "nbf", "exp = iat + 600",
+            ".env.tro-ly-ai", "TRO_LY_AI_KEY", "admin", "{\"token\": null}", "{\"token\": \"<jwt>\"}", "Cache-Control: no-store",
+            "http://localhost:8080/api/ai-token", "'it' -> staff", "ky-thuat",
+        })
+            Assert.Contains(must, guide);
+        Assert.DoesNotContain(cs.SiteKey, guide);
+    }
+
+    [Fact] // I6: iss/aud lay tu .env cua loi (JWT_ISSUER/JWT_AUDIENCE), khong phai hang so
+    public void Custom_issuer_and_audience_go_into_generated_endpoint()
+    {
+        foreach (var template in new[] { "php", "node", "aspnet", "python-flask" })
+        {
+            var root = NewProject();
+            var d = Detection(template);
+            var cs = PlanOf(root, Answers(d), "iss-rieng", "aud-rieng");
+            var ep = cs.Files.Single(f => f.RelPath == d.EndpointPath).NewContent;
+            Assert.Contains("iss-rieng", ep);
+            Assert.Contains("aud-rieng", ep);
+            Assert.DoesNotContain("web-chu", ep);
+            Assert.DoesNotContain("'tro-ly-ai'", ep);
+            Assert.DoesNotContain("\"tro-ly-ai\"", ep);
+        }
     }
 
     [Fact]
