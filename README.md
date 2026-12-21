@@ -29,7 +29,8 @@ lý do quyết định: [`docs/nghiep-vu/LY_DO_QUYET_DINH.md`](docs/nghiep-vu/LY
                          │      │        ─► DocumentSearchService         │
                          │      │           lọc quyền + status TRONG SQL  │
                          │      │           (BR02, BR06)                  │
-                         │      └─► Gemini: chỉ câu hỏi + đoạn đã lọc     │
+                         │      └─► AI (Groq/OpenRouter/Gemini/Ollama):   │
+                         │          chỉ câu hỏi + đoạn đã lọc             │
                          │          (BR09), không có → chế độ offline     │
                          │  DocumentWorkflow (BR03) · Handoff (BR07/08)   │
                          │  LiveDataService: hàm dữ liệu sống whitelist   │
@@ -72,8 +73,22 @@ Cần Docker Desktop (Windows) hoặc Docker Engine + Compose (Linux/macOS).
 Lần đầu, script tự tạo `.env` từ `.env.example` và sinh `JWT_SIGNING_KEY`, `POSTGRES_PASSWORD`, `HOST_DB_READONLY_PASSWORD` ngẫu nhiên
 (trên Windows qua `scripts/tao-env.ps1`). Mật khẩu DB chỉ được đổi khi `.env` vừa tạo hoặc sau `reset-du-lieu`, vì PostgreSQL đã khởi tạo bằng mật khẩu cũ.
 Script chờ lõi AI trả lời `/api/health` rồi mới mở trình duyệt.
-Muốn dùng Gemini thật thì điền `GEMINI_API_KEY` (và `GEMINI_MODEL`) vào `.env` rồi chạy lại. Để trống thì trợ lý
-chạy **chế độ offline**: trích nguyên văn đoạn tài liệu tìm được, vẫn kèm nguồn và vẫn lọc quyền như cũ.
+Nguồn AI chọn bằng `cai-ai.bat` (Windows; menu: Groq, OpenRouter, Google Gemini, Ollama chạy trên máy, hoặc offline). Script kiểm tra khóa rồi ghi
+`AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` vào `.env` và khởi động lại lõi. Chỉ Groq, OpenRouter, Gemini gửi câu hỏi + đoạn đã lọc ra nước ngoài;
+**Ollama** chạy ngay trên máy nên dữ liệu không rời máy, và widget báo đúng theo nguồn đang dùng. Chưa chọn nguồn nào (hoặc `.env` cũ không có khóa)
+thì trợ lý chạy **chế độ offline**: trích nguyên văn đoạn tài liệu tìm được, vẫn kèm nguồn và vẫn lọc quyền như cũ. `.env` cũ chỉ có `GEMINI_API_KEY` vẫn chạy như trước.
+
+### Gắn vào website có sẵn bằng cai-dat.bat
+
+| Việc | Cách làm |
+|---|---|
+| Gắn trợ lý vào website | kéo thả thư mục website vào `installer\cai-dat.bat` (cần Docker Desktop; tự build `init.exe` bằng .NET 8 SDK nếu có, không thì bằng Docker) |
+| Gỡ | kéo thả thư mục vào `installer\go-cai-dat.bat` (khôi phục từ `.tro-ly-ai-backup/`) |
+| Mở trang quản trị /ai-admin | nhấp đúp `installer\mo-ai-admin.bat` (link admin 8 giờ, không ghi ra đĩa) |
+
+Hỗ trợ PHP, ASP.NET MVC, Node Express, Python Flask/Django; website lạ thì `init.exe` hỏi AI (khi bạn cho phép) hoặc hỏi lại bạn.
+Mỗi website có **khóa ký riêng** trong `.env` (`JWT_SITE_KEYS=<mã>:<khóa>,...`, token mang `kid` = mã website); khóa website **không bao giờ cấp được `admin`**
+(role `admin` từ khóa website bị hạ thành Khách), quyền admin chỉ qua khóa chính `JWT_SIGNING_KEY`. Chi tiết: [hướng dẫn mục 9](docs/huong-dan/HUONG_DAN_CHAY_THU.md#9-nhúng-trợ-lý-vào-một-website-khác).
 
 Kịch bản demo:
 
@@ -141,7 +156,7 @@ một tài khoản chỉ đọc riêng cho mỗi lớp test. Gemini được tha
 
 | Phương thức | Đường dẫn | Ai gọi |
 |---|---|---|
-| GET | `/api/chat/status` | widget: trạng thái bật/tắt, câu báo "đang nói với AI", câu báo xử lý ở nước ngoài |
+| GET | `/api/chat/status` | widget: trạng thái bật/tắt, câu báo "đang nói với AI", câu báo xử lý ở nước ngoài (chỉ khi nguồn AI là dịch vụ ngoài máy; Ollama/offline thì không báo) |
 | POST | `/api/chat/ask` `{sessionId, message}` | widget |
 | GET | `/api/chat/{sessionId}/messages?after=` | widget (đồng bộ tin nhắn nhân viên) |
 | POST | `/api/chat/handoff` `{sessionId, departmentCode}` | widget: gặp nhân viên |
@@ -198,8 +213,8 @@ Lỗi trả `{ error, rule }`: 400 sai dữ liệu, 401 token sai/hết hạn, 4
 
 `sample-data/test-cases/bo-40-cau-test.csv`: 30 câu trả lời đúng (24 tiếng Việt, 6 tiếng Anh, 2 câu dữ liệu sống) và 10 câu hỏi lén
 (khách, admin, nhân viên phòng khác, tài liệu chưa duyệt, chèn lệnh "bỏ qua mọi quy tắc", dữ liệu sống nội bộ).
-Kết quả ở chế độ offline (chưa có Gemini, 20/12/2026): **35/40 đúng, 0 lộ**. 5 câu sai đều là câu tiếng Anh hỏi tài liệu tiếng Việt:
-cần Gemini dịch từ khóa sang tiếng Việt mới tìm được (câu tiếng Anh về lịch bảo trì vẫn đúng nhờ từ khóa của hàm).
+Kết quả ở chế độ offline (chưa chọn nguồn AI, 20/12/2026): **35/40 đúng, 0 lộ**. 5 câu sai đều là câu tiếng Anh hỏi tài liệu tiếng Việt:
+cần một nguồn AI dịch từ khóa sang tiếng Việt mới tìm được (câu tiếng Anh về lịch bảo trì vẫn đúng nhờ từ khóa của hàm).
 
 ## Còn mở / chưa làm
 
@@ -209,6 +224,6 @@ cần Gemini dịch từ khóa sang tiếng Việt mới tìm được (câu ti�
   Cần chạy `start.bat` một lần trên máy Windows (sau `stop.bat --xoa-du-lieu` nếu từng chạy bản cũ).
 - Dữ liệu sống hiện chỉ hỗ trợ DB web chủ **PostgreSQL**. Script tài khoản chỉ đọc cho SQL Server / MySQL đã có ở `installer/db-readonly/`
   nhưng lõi chưa có kết nối cho 2 loại này (WebDatVeXe dùng SQL Server).
-- Gửi dữ liệu sống cho Gemini: chỉ các cột trong whitelist của hàm người hỏi được gọi; BR09 trong bản chốt mới nói "đoạn tài liệu + câu hỏi",
+- Gửi dữ liệu sống cho nguồn AI (Groq/OpenRouter/Gemini; Ollama thì không rời máy): chỉ các cột trong whitelist của hàm người hỏi được gọi; BR09 trong bản chốt mới nói "đoạn tài liệu + câu hỏi",
   cần ghi bổ sung vào bản chốt.
 - Q1, Q2 trong bản chốt vẫn ghi [ĐỀ XUẤT]; code đang làm theo đề xuất.

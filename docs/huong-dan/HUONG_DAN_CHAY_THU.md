@@ -13,7 +13,7 @@ Máy dùng để chạy: **Windows 10 hoặc 11 (64-bit)**. Người dùng Linux
 3. [Chạy start.bat](#3-chạy-startbat)
 4. [Lần đầu: bật trợ lý ở /ai-admin](#4-lần-đầu-bật-trợ-lý-ở-ai-admin)
 5. [Kiểm thử theo từng vai trò](#5-kiểm-thử-theo-từng-vai-trò)
-6. [Dùng Gemini thật (tùy chọn)](#6-dùng-gemini-thật-tùy-chọn)
+6. [Chọn nguồn AI bằng cai-ai.bat (tùy chọn)](#6-chọn-nguồn-ai-bằng-cai-aibat-tùy-chọn)
 7. [Tắt, chạy lại, xóa dữ liệu](#7-tắt-chạy-lại-xóa-dữ-liệu)
 8. [Xử lý lỗi thường gặp](#8-xử-lý-lỗi-thường-gặp)
 9. [Nhúng trợ lý vào một website khác](#9-nhúng-trợ-lý-vào-một-website-khác)
@@ -105,7 +105,7 @@ Cửa sổ đen sẽ lần lượt làm:
 | `[OK] Da tao .env tu .env.example` | Lần đầu: tạo file cấu hình `.env` |
 | `[OK] Da sinh JWT_SIGNING_KEY ngau nhien` | Tạo khóa bí mật để web chủ và lõi AI tin nhau |
 | `[OK] Da sinh POSTGRES_PASSWORD ngau nhien` | Tạo mật khẩu cơ sở dữ liệu (chỉ khi `.env` vừa tạo) |
-| `[THONG TIN] GEMINI_API_KEY dang trong...` | Chưa có khóa Gemini: trợ lý chạy chế độ offline (vẫn đúng quyền, vẫn có nguồn) |
+| `[THONG TIN] Chua cau hinh AI...` | Chưa chọn nguồn AI (chạy `cai-ai.bat`, mục 6): trợ lý chạy chế độ offline (vẫn đúng quyền, vẫn có nguồn) |
 | Nhiều dòng `Building...`, `Pulling...` | Lần đầu tải và build, **5–10 phút** tùy mạng |
 | `Dang cho loi AI san sang...` | Chờ lõi AI khởi động xong (tối đa 3 phút) |
 | `[OK] Loi AI da san sang.` `[OK] Web chu da san sang.` | Xong. Trình duyệt tự mở http://localhost:5090 |
@@ -148,7 +148,7 @@ Khi đổi vai trò, khung chat tự bắt đầu phiên mới.
 
 “Chưa có thông tin” nghĩa là trợ lý trả lời đại ý *chưa có thông tin về vấn đề này* và **không** trích tài liệu nào. Đó là kết quả **đúng** với các câu hỏi lén.
 
-### 5.1 Bảng câu hỏi mẫu (chế độ offline, chưa cần Gemini)
+### 5.1 Bảng câu hỏi mẫu (chế độ offline, chưa cần nguồn AI)
 
 | # | Vai trò | Câu hỏi | Kết quả đúng |
 |---|---|---|---|
@@ -207,20 +207,30 @@ Kiểm tra thêm: nhân viên **không duyệt** được tài liệu (chỉ tr�
 ### 5.5 Câu hỏi tiếng Anh
 
 Ở chế độ offline, câu tiếng Anh hỏi về tài liệu tiếng Việt (ví dụ *What are the company working hours?*) thường ra “chưa có thông tin”.
-Đây là giới hạn đã biết: cần Gemini để dịch từ khóa. Câu *Is there any system maintenance scheduled?* vẫn đúng nhờ từ khóa của dữ liệu sống.
-Có khóa Gemini (mục 6) thì thử lại các câu tiếng Anh.
+Đây là giới hạn đã biết: cần một nguồn AI (mục 6) để dịch từ khóa. Câu *Is there any system maintenance scheduled?* vẫn đúng nhờ từ khóa của dữ liệu sống.
+Chọn nguồn AI bằng `cai-ai.bat` (mục 6) rồi thử lại các câu tiếng Anh.
 
 ---
 
-## 6. Dùng Gemini thật (tùy chọn)
+## 6. Chọn nguồn AI bằng cai-ai.bat (tùy chọn)
 
-1. Tạo khóa API ở Google AI Studio (https://aistudio.google.com) bằng tài khoản Google của bạn.
-2. Mở file `.env` trong thư mục `team-repo` bằng Notepad (chuột phải → Open with → Notepad).
-3. Điền vào dòng `GEMINI_API_KEY=` (không có dấu cách, không có ngoặc kép), ví dụ `GEMINI_API_KEY=AIza...`. Lưu file.
-4. Chạy lại `start.bat` (hoặc gõ `docker compose up -d` trong PowerShell ở thư mục `team-repo`).
+Không cấu hình gì thì trợ lý chạy **chế độ offline**: chỉ trích nguyên văn đoạn tài liệu tìm được, không gửi gì ra ngoài máy.
+Muốn trợ lý diễn đạt tự nhiên hơn, nhấp đúp `cai-ai.bat` ở thư mục `team-repo` rồi chọn **một** nguồn AI:
 
-**Không bao giờ** commit file `.env` hay gửi khóa này cho người khác. File `.env` đã nằm trong `.gitignore`.
-Khi có Gemini, AI chỉ nhận câu hỏi và các đoạn tài liệu người hỏi **được phép** xem (đã lọc trong cơ sở dữ liệu trước).
+| Nguồn | Cần khóa? | Dữ liệu đi đâu |
+|---|---|---|
+| Groq | có (miễn phí tại https://console.groq.com/keys) | gửi ra máy chủ của Groq (nước ngoài) |
+| OpenRouter | có (có model `:free`, https://openrouter.ai/keys) | gửi ra máy chủ của OpenRouter (nước ngoài) |
+| Google Gemini | có (https://aistudio.google.com) | gửi ra máy chủ của Google (nước ngoài) |
+| Ollama (chạy trên máy bạn) | không | **không rời máy bạn**; cài Ollama trước: https://ollama.com/download |
+| Offline | không | không gửi đi đâu |
+
+Script kiểm tra khóa, ghi `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` vào `.env` rồi khởi động lại lõi AI. Dòng cảnh báo trong widget
+(“đang nói với AI”, “dữ liệu được xử lý ở nước ngoài”) đổi theo nguồn bạn chọn: chọn Ollama hoặc offline thì widget không còn báo xử lý ở nước ngoài.
+Muốn đổi nguồn, chạy lại `cai-ai.bat`. (`.env` cũ chỉ có `GEMINI_API_KEY` vẫn chạy như trước.)
+
+**Không bao giờ** commit file `.env` hay gửi khóa cho người khác. File `.env` đã nằm trong `.gitignore`.
+Với mọi nguồn, AI chỉ nhận câu hỏi và các đoạn tài liệu người hỏi **được phép** xem (đã lọc trong cơ sở dữ liệu trước).
 
 ---
 
@@ -233,7 +243,7 @@ Khi có Gemini, AI chỉ nhận câu hỏi và các đoạn tài liệu người
 | Xóa sạch dữ liệu demo để làm lại từ đầu | nhấp đúp `reset-du-lieu.bat`, gõ `CO`, Enter | `./reset-du-lieu.sh` |
 
 `reset-du-lieu.bat` xóa tài liệu đã tải lên, lịch sử chat, kết quả tự kiểm tra và trạng thái bật trợ lý.
-File `.env` (kể cả khóa Gemini) được giữ nguyên. Sau đó chạy `start.bat` và làm lại [mục 4](#4-lần-đầu-bật-trợ-lý-ở-ai-admin).
+File `.env` (kể cả khóa AI) được giữ nguyên. Sau đó chạy `start.bat` và làm lại [mục 4](#4-lần-đầu-bật-trợ-lý-ở-ai-admin).
 
 ---
 
@@ -283,7 +293,43 @@ Bản mới:
 
 ![Nhúng vào web khác](img/06-nhung-vao-web-khac.svg)
 
-Web chủ giả lập (`src/DemoHost`) chính là ví dụ chạy được. Muốn gắn vào website thật của bạn, phía website cần làm 3 việc.
+### 9.1 Cách nhanh: cai-dat.bat (khuyên dùng)
+
+`installer\cai-dat.bat` tự nhận diện website, chèn widget, thêm endpoint cấp token và cấu hình lõi AI. Bạn chỉ cần:
+
+1. Chạy `start.bat` ít nhất một lần (hoặc để `cai-dat.bat` tự bật lõi AI) và bảo đảm Docker Desktop đang chạy.
+2. **Kéo thả thư mục website** vào file `installer\cai-dat.bat` (hoặc chạy `installer\cai-dat.bat "C:\đường dẫn\website"`).
+   Thư mục có dấu cách hoặc tiếng Việt vẫn dùng được.
+3. Lần đầu `init.exe` được build tự động: bằng .NET 8 SDK nếu máy đã có, không thì bằng Docker (cần mạng; mất vài phút).
+4. Xem danh sách thay đổi, gõ `CO` để đồng ý. Trước khi gõ `CO`, không file nào của website bị ghi và không có mã nào gửi lên AI.
+5. Cuối cùng chương trình in **link quản trị /ai-admin** (có quyền admin 8 giờ, đừng chia sẻ). Cần link mới: nhấp đúp `installer\mo-ai-admin.bat`.
+
+Mọi file bị sửa được sao lưu trong `<website>\.tro-ly-ai-backup\<ngày-giờ>\` kèm `manifest.json`. Muốn gỡ: kéo thả thư mục website vào
+`installer\go-cai-dat.bat`, file được khôi phục về như cũ. Chạy `cai-dat.bat` lần hai khi chưa gỡ sẽ bị từ chối (không chèn widget hai lần).
+
+| Website của bạn | Hồ sơ nhận diện (`profiles/`) | Cách ký token |
+|---|---|---|
+| PHP (session) | `php.yaml` | `ai-token.php` |
+| ASP.NET MVC (Identity) | `aspnet-mvc.yaml` | controller/endpoint `/api/ai-token` |
+| Node.js Express | `node-express.yaml` | route `/api/ai-token` |
+| Python Flask | `python-flask.yaml` | route `/api/ai-token` |
+| Python Django | `python-django.yaml` | view `/api/ai-token` |
+
+Website không khớp hồ sơ nào: `init.exe` hỏi AI (chỉ khi bạn gõ `CO` cho phép gửi mã, và không bao giờ gửi `.env`, khóa, `node_modules`...),
+nếu vẫn không chắc thì hỏi lại bạn từng câu. Hồ sơ mới sinh ra được lưu ở `profiles/tu-sinh/` để lần sau dùng lại.
+
+**Khóa ký riêng cho từng website.** Mỗi website cài qua `cai-dat.bat` nhận một khóa ký riêng (ngẫu nhiên, từ 32 ký tự), lưu ở `.env` của lõi dưới dạng
+`JWT_SITE_KEYS=<mã-website>:<khóa>,<mã-website>:<khóa>`; token của website mang `kid` = mã website trong header. Hai điểm cần nhớ:
+
+- Token ký bằng **khóa website không bao giờ có quyền `admin`**: dù website ký `role=admin`, lõi vẫn coi là Khách. Quyền admin chỉ có với khóa chính `JWT_SIGNING_KEY`
+  (dùng cho link /ai-admin do `init.exe` hoặc `mo-ai-admin.bat` tạo). Nhờ vậy website bị lộ khóa cũng không mở được trang quản trị.
+- Token có `kid` không có trong danh sách → bị từ chối (401).
+
+Khóa nằm trong `.env` của lõi và file cấu hình ngoài git của website, không bao giờ nằm trong file được git theo dõi.
+
+### 9.2 Cách thủ công
+
+Nếu không dùng `cai-dat.bat`, phía website cần làm 3 việc sau.
 
 **Việc 1. Chèn widget** vào layout chung, trước `</body>`:
 
@@ -293,7 +339,7 @@ Web chủ giả lập (`src/DemoHost`) chính là ví dụ chạy được. Mu�
         data-token-url="/api/ai-token"></script>
 ```
 
-**Việc 2. Thêm endpoint `/api/ai-token`** trên website của bạn. Endpoint này lấy người dùng đang đăng nhập và ký **JWT HS256** bằng `JWT_SIGNING_KEY`:
+**Việc 2. Thêm endpoint `/api/ai-token`** trên website của bạn. Endpoint này lấy người dùng đang đăng nhập và ký **JWT HS256** bằng `JWT_SIGNING_KEY` (hoặc khóa riêng của website trong `JWT_SITE_KEYS`, kèm `kid` trong header):
 
 | Claim | Giá trị |
 |---|---|
@@ -335,7 +381,7 @@ lấy `sub`, `role`, `department_code` từ người dùng đã đăng nhập (`
 
 | Biến | Đặt thành |
 |---|---|
-| `JWT_SIGNING_KEY` | đúng khóa website dùng để ký (hai bên phải giống hệt) |
+| `JWT_SIGNING_KEY` | đúng khóa website dùng để ký (hai bên phải giống hệt). Hoặc đặt `JWT_SITE_KEYS=<mã>:<khóa>` cho từng website; khóa này không cấp được `admin` |
 | `ALLOWED_ORIGINS` | địa chỉ website, ví dụ `https://congty.vn` (nhiều địa chỉ cách nhau dấu phẩy). Trình duyệt chỉ cho đúng các địa chỉ này gọi lõi |
 | `HOST_DB_CONNECTION` | *(tùy chọn)* chuỗi kết nối PostgreSQL của website bằng **tài khoản chỉ đọc**, để trả lời dữ liệu sống. Script tạo tài khoản chỉ đọc: [`installer/db-readonly/`](../../installer/db-readonly/) |
 
@@ -344,7 +390,7 @@ Sau đó vào /ai-admin: Bước 2 khai báo phòng ban, Bước 5 chọn bảng
 Giới hạn hiện tại (20/12/2026):
 
 - Dữ liệu sống mới hỗ trợ cơ sở dữ liệu web chủ là **PostgreSQL**. SQL Server và MySQL đã có script tài khoản chỉ đọc nhưng lõi chưa kết nối được.
-- Bộ cài tự động (`installer/cai-dat.bat`, `src/InitTool`, mẫu trong `profiles/templates/`) vẫn là khung của Quỳnh, còn nhiều chỗ `TODO`. Hiện tại nhúng bằng tay theo 3 việc trên.
+- `cai-dat.bat` chỉ hỗ trợ sẵn 4 ngôn ngữ ở bảng trên; website khác (Go, Java...) dùng cách thủ công ở mục 9.2.
 
 ---
 
