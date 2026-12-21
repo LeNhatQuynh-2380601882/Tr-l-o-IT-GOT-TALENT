@@ -35,8 +35,11 @@ if not errorlevel 1 call :SinhJwtDuPhong
 findstr /b /c:"JWT_SIGNING_KEY=" .env >nul 2>nul
 if errorlevel 1 call :SinhJwtDuPhong
 
+findstr /b /r /c:"AI_BASE_URL=..*" .env >nul 2>nul
+if not errorlevel 1 goto CoNguonAi
 findstr /b /r /c:"GEMINI_API_KEY=..*" .env >nul 2>nul
-if errorlevel 1 echo [THONG TIN] GEMINI_API_KEY dang trong: tro ly chay che do offline, van loc quyen va van co nguon.
+if errorlevel 1 echo [THONG TIN] Chua cau hinh AI (AI_BASE_URL va GEMINI_API_KEY deu trong): tro ly chay che do offline, van loc quyen va van co nguon. Chay cai-ai.bat de chon nguon AI.
+:CoNguonAi
 
 rem ---- 3. Build va chay 3 container ----
 echo.

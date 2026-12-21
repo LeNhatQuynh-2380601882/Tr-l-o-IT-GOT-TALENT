@@ -1,5 +1,6 @@
 using System.Text;
 using CoreApi;
+using CoreApi.Auth;
 using CoreApi.Data;
 using CoreApi.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -28,9 +29,21 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateAudience = true, ValidAudience = options.JwtAudience,
             ValidateLifetime = true, ClockSkew = TimeSpan.FromSeconds(30),
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.JwtSigningKey)),
+            // Chọn khóa theo kid: không kid => khóa chính; kid của website => khóa website; kid lạ => 401
+            IssuerSigningKeyResolver = (_, _, kid, _) => SiteKeyPolicy.ResolveKeys(kid, options),
             ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
             NameClaimType = "sub", RoleClaimType = "role",
+        };
+        // Khóa website không bao giờ cấp được admin: role=admin từ token có kid => Khách
+        o.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = ctx =>
+            {
+                SiteKeyPolicy.DemoteSiteAdmin(ctx);
+                // sub của website trùng nhau giữa các website => "{kid}:{sub}" + đánh dấu website
+                SiteKeyPolicy.ApplySiteIdentity(ctx);
+                return Task.CompletedTask;
+            }
         };
     });
 builder.Services.AddAuthorization();
@@ -43,7 +56,12 @@ builder.Services.AddCors(o => o.AddPolicy("HostOnly", p =>
 }));
 
 builder.Services.AddHttpClient<GeminiClient>();
-builder.Services.AddScoped<IAiClient>(sp => sp.GetRequiredService<GeminiClient>());
+builder.Services.AddHttpClient<OpenAiCompatibleClient>();
+// Nguồn AI chọn theo .env: AI_BASE_URL + AI_MODEL (chuẩn OpenAI) ưu tiên hơn GEMINI_* kiểu cũ.
+if (options.AiCompatEnabled)
+    builder.Services.AddScoped<IAiClient>(sp => sp.GetRequiredService<OpenAiCompatibleClient>());
+else
+    builder.Services.AddScoped<IAiClient>(sp => sp.GetRequiredService<GeminiClient>());
 builder.Services.AddScoped<QuestionAnalyzer>();
 builder.Services.AddScoped<DocumentSearchService>();
 builder.Services.AddScoped<LiveDataService>();

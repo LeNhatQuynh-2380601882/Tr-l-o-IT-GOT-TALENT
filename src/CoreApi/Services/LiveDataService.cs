@@ -67,6 +67,8 @@ public sealed class LiveDataService
     {
         if (!enabled) return false;
         if (filterByUser && string.IsNullOrEmpty(user.UserId)) return false;   // "của tôi" cần biết tôi là ai (từ token)
+        // "của tôi" lọc theo người dùng của DB web demo; người của website gắn bằng init không phải người đó
+        if (filterByUser && user.IsSiteUser) return false;
         if (visibility == Visibility.Public) return true;
         if (!user.IsDepartmentMember) return false;
         if (visibility == Visibility.InternalCompany) return true;

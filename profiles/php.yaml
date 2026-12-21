@@ -1,13 +1,32 @@
 ten: php
-mo_ta: Ho so tich hop cho du an PHP (vi du IS014 Helpdesk)
+mo_ta: Ho so tich hop cho du an PHP thuan dung $_SESSION (vi du IS014 Helpdesk)
+ngon_ngu: php
 nhan_dien:
-  - "index.php hoac composer.json"
+  file:
+    - "*.php"
+  noi_dung: []
 gan_chat:
-  file: "views/layout/footer.php"
+  file_ung_vien:
+    - "views/**/*.php"
+    - "**/footer.php"
+    - "**/layout*.php"
+    - "includes/**/*.php"
+    - "templates/**/*.php"
   vi_tri: "truoc </body>"
-  doan_ma: '<script src="http://localhost:5080/widget.js" data-api="http://localhost:5080" data-token-url="/api/ai-token.php"></script>'
-nguoi_dung: "$_SESSION['user_id'], $_SESSION['department']"
+nguoi_dung:
+  ma:
+    - '(\$_SESSION\[''user_id''\])'
+    - '(\$_SESSION\[''userId''\])'
+    - '(\$_SESSION\[''id''\])'
+  vai_tro:
+    - '(\$_SESSION\[''user_role''\])'
+    - '(\$_SESSION\[''role''\])'
+  phong_ban:
+    - '(\$_SESSION\[''(?:department_code|department|phong_ban)''\])'
+vai_tro_nguon:
+  - file: "**/*.sql"
+    regex: '(?:vaiTro|vai_tro|role)\s+ENUM\(([^)]*)\)'
 endpoint:
   dich: "api/ai-token.php"
-  mau: "profiles/templates/php/ai-token.php.tmpl"
-database: ".env hoac config/database.php"
+  mau: "php"
+  url: "/api/ai-token.php"

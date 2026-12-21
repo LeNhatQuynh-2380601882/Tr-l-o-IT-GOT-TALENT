@@ -1,0 +1,30 @@
+ten: python-django
+mo_ta: Ho so tich hop cho du an Python Django dung request.user
+ngon_ngu: python
+nhan_dien:
+  file:
+    - "manage.py"
+  noi_dung:
+    - 'django'
+gan_chat:
+  file_ung_vien:
+    - "templates/**/*.html"
+    - "**/templates/**/*.html"
+  vi_tri: "truoc </body>"
+nguoi_dung:
+  ma:
+    - '(request\.user\.id)'
+    - '(request\.user\.pk)'
+  vai_tro:
+    - '(request\.user\.role)'
+  phong_ban:
+    - '(request\.user\.department)'
+vai_tro_nguon: []
+endpoint:
+  dich: "ai_token.py"
+  mau: "python-django"
+  url: "/api/ai-token"
+dang_ky:
+  file: "**/urls.py"
+  chen_sau: '^\s*urlpatterns\s*=\s*\[\s*$'
+  dong: '    path("api/ai-token", __import__("ai_token").ai_token_view),'

@@ -89,7 +89,7 @@
   head.appendChild(el("b", "", "Trợ lý AI"));
   var mode = el("div", "tla-mode", "Bạn đang trò chuyện với trợ lý AI, không phải nhân viên."); // BR08
   head.appendChild(mode);
-  var note = el("div", "tla-note", "Câu hỏi được xử lý bằng dịch vụ AI (Google Gemini) đặt ở nước ngoài. Đừng nhập thông tin cá nhân."); // BR09
+  var note = el("div", "tla-note", "Câu hỏi được xử lý bằng trợ lý AI. Đừng nhập thông tin cá nhân."); // BR09
   var list = el("div", "tla-list");
   list.setAttribute("aria-live", "polite");
   var form = el("form", "tla-form");
@@ -225,6 +225,12 @@
       })
       .catch(function () { addSystem("Không gửi được yêu cầu."); });
   });
+  // Lấy câu thông báo quyền riêng tư theo nguồn AI lõi đang dùng; lỗi thì giữ câu mặc định.
+  api("/api/chat/status")
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (s) { if (s && s.privacyNotice) note.textContent = s.privacyNotice; })
+    .catch(function () {});
+
   btn.addEventListener("click", function () {
     panel.classList.toggle("open");
     if (panel.classList.contains("open")) { refresh(); input.focus(); }

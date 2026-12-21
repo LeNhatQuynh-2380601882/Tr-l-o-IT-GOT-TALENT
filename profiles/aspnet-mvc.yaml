@@ -1,13 +1,31 @@
 ten: aspnet-mvc
-mo_ta: Ho so tich hop cho du an ASP.NET Core MVC (vi du WebDatVeXe)
+mo_ta: Ho so tich hop cho du an ASP.NET Core MVC dung Identity (vi du WebDatVeXe)
+ngon_ngu: csharp
 nhan_dien:
-  - "*.csproj co Microsoft.AspNetCore.Mvc hoac Microsoft.NET.Sdk.Web"
+  file:
+    - "*.csproj"
+  noi_dung:
+    - 'Microsoft\.NET\.Sdk\.Web'
 gan_chat:
-  file: "Views/Shared/_Layout.cshtml"
+  file_ung_vien:
+    - "Views/Shared/_Layout.cshtml"
+    - "**/_Layout.cshtml"
+    - "Views/**/*.cshtml"
   vi_tri: "truoc </body>"
-  doan_ma: '<script src="http://localhost:5080/widget.js" data-api="http://localhost:5080" data-token-url="/api/ai-token"></script>'
-nguoi_dung: "User.Claims (NameIdentifier, Department)"
+nguoi_dung:
+  ma:
+    - '(User\.FindFirstValue\(ClaimTypes\.NameIdentifier\))'
+    - '(User\.FindFirst\(ClaimTypes\.NameIdentifier\)\?\.Value)'
+  vai_tro:
+    - '(User\.FindFirstValue\(ClaimTypes\.Role\))'
+  phong_ban:
+    - '(User\.FindFirstValue\("Department"\))'
+  mac_dinh:
+    vai_tro: 'User.FindFirstValue(ClaimTypes.Role)'
+vai_tro_nguon:
+  - file: "**/*.cs"
+    regex: 'Authorize\(Roles\s*=\s*"([^"]*)"\)'
 endpoint:
   dich: "Controllers/AiTokenController.cs"
-  mau: "profiles/templates/aspnet/AiTokenController.cs.tmpl"
-database: "appsettings.json > ConnectionStrings"
+  mau: "aspnet"
+  url: "/api/ai-token"

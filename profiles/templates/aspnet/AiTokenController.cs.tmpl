@@ -1,25 +1,97 @@
-using Microsoft.AspNetCore.Mvc;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
 
-namespace HostWeb.Controllers;
+namespace TroLyAi;
 
-// Mau endpoint cap token cho Tro ly AI (sinh tu dong boi `init`)
+// Mau endpoint cap token cho Tro ly AI (sinh tu dong boi `init`).
+// Khoa ky KHONG viet cung o day: doc tu file khoa (da duoc them vao .gitignore) luc chay.
 [ApiController]
-[Route("api/ai-token")]
+[Route({{ENDPOINT_URL}})]
 public class AiTokenController : ControllerBase
 {
+    private const string SiteId = {{SITE_ID}};
+    private const string Issuer = {{ISSUER}};
+    private const string Audience = {{AUDIENCE}};
+    private const string KeyFile = {{KEY_FILE}}; // tinh tu thu muc goc cua ung dung
+    private static readonly bool DeptPerUser = {{DEPT_PER_USER}};
+
+    // vai tro website => (vai tro tro ly AI, ma phong ban hoac null)
+    private static readonly Dictionary<string, (string Role, string? Dept)> RoleMap = {{ROLE_MAP}};
+
+    // gia tri phong ban cua website => ma phong ban tro ly AI (chi dung khi DeptPerUser)
+    private static readonly Dictionary<string, string> DeptMap = {{DEPT_MAP}};
+
+    private readonly IWebHostEnvironment _env;
+
+    public AiTokenController(IWebHostEnvironment env) => _env = env;
+
     [HttpGet]
     public IActionResult GetToken()
     {
-        if (User?.Identity?.IsAuthenticated != true)
+        Response.Headers.CacheControl = "no-store";
+        string? token = null;
+        try
         {
-            return Ok(new { role = "guest", token = (string?)null });
+            if (User?.Identity?.IsAuthenticated == true)
+            {
+                var userId = Str({{USER_ID_EXPR}});
+                var role = Str({{ROLE_EXPR}}) ?? "";
+                var dept = Str({{DEPT_EXPR}});
+                var key = LoadKey(System.IO.Path.Combine(_env.ContentRootPath, KeyFile));
+                if (!string.IsNullOrEmpty(userId) && key is not null) token = Sign(userId, role, dept, key);
+            }
         }
-
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        var department = User.FindFirstValue("Department") ?? "general";
-
-        // TODO: Ky JWT bang JWT_SIGNING_KEY dung chung voi CoreApi
-        return Ok(new { userId, department, role = "staff", token = "TODO_SIGNED_JWT" });
+        catch (Exception)
+        {
+            token = null; // loi doc khoa / bieu thuc: widget chay o che do Khach
+        }
+        return Ok(new { token });
     }
+
+    /// <summary>Ky JWT HS256 cho nguoi dung; tra null khi vai tro quy doi thanh guest.</summary>
+    public static string? Sign(string sub, string siteRole, string? siteDept, string key)
+    {
+        if (string.IsNullOrEmpty(sub) || string.IsNullOrEmpty(key)) return null;
+        if (!RoleMap.TryGetValue(siteRole ?? "", out var mapped) || mapped.Role == "guest") return null;
+
+        string? dept = mapped.Dept;
+        if (DeptPerUser)
+            dept = siteDept is not null && DeptMap.TryGetValue(siteDept, out var code) ? code : null;
+
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var payload = new Dictionary<string, object> { ["sub"] = sub, ["role"] = mapped.Role };
+        if (dept is not null) payload["department_code"] = dept;
+        payload["iss"] = Issuer;
+        payload["aud"] = Audience;
+        payload["iat"] = now;
+        payload["nbf"] = now;
+        payload["exp"] = now + 600;
+
+        var header = new Dictionary<string, object> { ["alg"] = "HS256", ["typ"] = "JWT", ["kid"] = SiteId };
+        var head = B64(JsonSerializer.SerializeToUtf8Bytes(header));
+        var body = B64(JsonSerializer.SerializeToUtf8Bytes(payload));
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(key));
+        var sig = B64(hmac.ComputeHash(Encoding.UTF8.GetBytes(head + "." + body)));
+        return head + "." + body + "." + sig;
+    }
+
+    private static string? LoadKey(string path)
+    {
+        if (!System.IO.File.Exists(path)) return null;
+        using var doc = JsonDocument.Parse(System.IO.File.ReadAllText(path));
+        if (!doc.RootElement.TryGetProperty("TroLyAi", out var section) || !section.TryGetProperty("Key", out var k)) return null;
+        var key = k.GetString();
+        return key is { Length: >= 32 } ? key : null;
+    }
+
+    private static string? Str(object? value) => Convert.ToString(value, CultureInfo.InvariantCulture);
+
+    private static string B64(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }

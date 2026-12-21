@@ -167,17 +167,20 @@ public sealed class TestApp : WebApplicationFactory<Program>
     public string ConnectionString { get; }
     /// <summary>Chuỗi kết nối DB web chủ bằng tài khoản chỉ đọc (null = không bật dữ liệu sống).</summary>
     public string? HostConnectionString { get; private init; }
+    /// <summary>Giá trị JWT_SITE_KEYS cho lần chạy này (null/rỗng = không có khóa website).</summary>
+    public string? SiteKeys { get; private init; }
     public FakeAi Ai { get; } = new();
     // Bắt đầu từ giờ thật để token JWT (hạn theo giờ thật) vẫn hợp lệ; test tự tua giờ khi cần
     public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow);
 
     private TestApp(string cs) => ConnectionString = cs;
 
-    public static async Task<TestApp> StartAsync(bool enableAssistant = true, bool withHostDb = false)
+    public static async Task<TestApp> StartAsync(bool enableAssistant = true, bool withHostDb = false, string? siteKeys = null)
     {
         var app = new TestApp(await PostgresServer.CreateDatabaseAsync())
         {
-            HostConnectionString = withHostDb ? await PostgresServer.CreateHostDatabaseAsync() : null
+            HostConnectionString = withHostDb ? await PostgresServer.CreateHostDatabaseAsync() : null,
+            SiteKeys = siteKeys
         };
         _ = app.Server; // khởi động host => seed dữ liệu mẫu
         if (enableAssistant) await app.ForceEnableAssistantAsync();
@@ -189,6 +192,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
         builder.UseEnvironment("Testing");
         builder.UseSetting("DB_CONNECTION", ConnectionString);
         builder.UseSetting("JWT_SIGNING_KEY", SigningKey);
+        builder.UseSetting("JWT_SITE_KEYS", SiteKeys ?? "");
         builder.UseSetting("ALLOWED_ORIGINS", HostOrigin);
         builder.UseSetting("SEED_SAMPLE_DATA", "true");
         builder.UseSetting("SAMPLE_DATA_PATH", Paths.SampleData);
@@ -229,13 +233,16 @@ public sealed class TestApp : WebApplicationFactory<Program>
 
     // ===== Token như web chủ ký =====
     public static string Token(string sub, string role, string? dept, string key = SigningKey,
-        string issuer = "web-chu", string audience = "tro-ly-ai", DateTime? expires = null)
+        string issuer = "web-chu", string audience = "tro-ly-ai", DateTime? expires = null,
+        string? kid = null, Dictionary<string, string>? extra = null)
     {
         var claims = new List<Claim> { new("sub", sub), new("role", role) };
         if (dept is not null) claims.Add(new Claim("department_code", dept));
+        if (extra is not null) claims.AddRange(extra.Select(e => new Claim(e.Key, e.Value)));
         var creds = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256);
         var exp = expires ?? DateTime.UtcNow.AddHours(1);
         var jwt = new JwtSecurityToken(issuer, audience, claims, notBefore: exp.AddHours(-2), expires: exp, signingCredentials: creds);
+        if (kid is not null) jwt.Header["kid"] = kid; // khóa riêng của website: kid = mã website
         return new JwtSecurityTokenHandler().WriteToken(jwt);
     }
 

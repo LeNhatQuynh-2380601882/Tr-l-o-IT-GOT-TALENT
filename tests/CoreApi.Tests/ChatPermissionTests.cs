@@ -204,7 +204,16 @@ public class ChatPermissionTests : IAsyncLifetime
     {
         var s = JsonNode.Parse(await _app.Guest().GetStringAsync("/api/chat/status"))!;
         Assert.Contains("trợ lý AI", s["aiNotice"]!.GetValue<string>());
-        Assert.Contains("nước ngoài", s["privacyNotice"]!.GetValue<string>());
+        Assert.Contains("không gửi ra ngoài", s["privacyNotice"]!.GetValue<string>());
+    }
+
+    [Fact] // TestApp không có AI: thông báo ngoại tuyến, không nhắc Gemini
+    public async Task Status_notice_offline()
+    {
+        var s = JsonNode.Parse(await _app.Guest().GetStringAsync("/api/chat/status"))!;
+        var n = s["privacyNotice"]!.GetValue<string>();
+        Assert.DoesNotContain("Gemini", n);
+        Assert.Contains("không gửi ra ngoài", n);
     }
 
     // ---------- JWT ----------
