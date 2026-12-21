@@ -31,7 +31,7 @@ public static class Installer
             .LastOrDefault();
     }
 
-    public static Manifest Apply(string root, Plan.ChangeSet cs, string siteId, string origin)
+    public static Manifest Apply(string root, Plan.ChangeSet cs, string siteId, string origin, bool originAdded = true)
     {
         ArgumentNullException.ThrowIfNull(cs);
         if (string.IsNullOrWhiteSpace(siteId)) throw new ArgumentException("Thieu ma website.", nameof(siteId));
@@ -145,6 +145,7 @@ public static class Installer
                 ModifiedHashes = hashes,
                 AddedHashes = addedHashes,
                 GitignoreHash = giHash,
+                OriginAdded = originAdded,
             };
             File.WriteAllText(Path.Combine(backupDir, ManifestName), manifest.ToJson(), Utf8NoBom);
             return manifest;

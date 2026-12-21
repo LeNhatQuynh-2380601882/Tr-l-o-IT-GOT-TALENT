@@ -80,6 +80,9 @@ public sealed class EnvFile
         Set(key, string.Join(",", items));
     }
 
+    public bool ListContains(string key, string item)
+        => ReadList(key).Contains(item.Trim(), StringComparer.Ordinal);
+
     public void RemoveFromList(string key, string item)
         => RemoveWhere(key, x => string.Equals(x, item.Trim(), StringComparison.Ordinal));
 

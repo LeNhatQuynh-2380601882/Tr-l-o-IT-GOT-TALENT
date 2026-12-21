@@ -251,6 +251,20 @@ public class CliTests : IDisposable
         Assert.Equal(new[] { "docker", "compose", "up", "-d", "core-api" }, call.Argv);
     }
 
+    [RuntimeFact("git")]
+    public async Task Cli_go_keeps_origin_that_was_allowed_before_install()
+    {
+        WriteEnv("JWT_SIGNING_KEY=" + MainKey + "\r\nALLOWED_ORIGINS=http://localhost:5090," + Origin + "\r\nJWT_SITE_KEYS=\r\n");
+        GitInit();
+        Assert.Equal(0, await Run(Script(), Cai()));
+
+        Assert.Equal(0, await Run(new ScriptedConsoleIO(true), "go", _site, "--ai-repo", _aiRepo));
+
+        var env = EnvFile.Load(EnvPath);
+        Assert.Equal("http://localhost:5090," + Origin, env.Get("ALLOWED_ORIGINS"));
+        Assert.DoesNotContain("is014-helpdesk:", env.Get("JWT_SITE_KEYS")!);
+    }
+
     [Fact]
     public async Task Cli_go_with_nothing_installed_exits_2()
     {

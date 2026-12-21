@@ -181,7 +181,9 @@ public static class Program
             return Cancelled;
         }
 
-        var manifest = Installer.Apply(siteDir, cs, answers.SiteId, answers.SiteOrigin);
+        // Origin da co tu truoc (vd web demo) thi go cai dat khong duoc go no
+        var originAdded = !env.ListContains("ALLOWED_ORIGINS", answers.SiteOrigin);
+        var manifest = Installer.Apply(siteDir, cs, answers.SiteId, answers.SiteOrigin, originAdded);
         io.Info($"Da cai vao website: {manifest.Added.Count} file moi, {manifest.Modified.Count} file duoc sua. Ban sao luu nam trong {Installer.BackupDirName}/.");
 
         // Tu day website da bi sua: moi loi phai noi ro da cai gi va cach go.

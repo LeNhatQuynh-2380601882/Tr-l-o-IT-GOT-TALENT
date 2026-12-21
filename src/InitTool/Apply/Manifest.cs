@@ -28,6 +28,12 @@ public sealed record Manifest(
     /// <summary>SHA-256 cua .gitignore sau khi init ghi; null neu init khong dong den .gitignore.</summary>
     public string? GitignoreHash { get; init; }
 
+    /// <summary>
+    /// true = origin chua co trong ALLOWED_ORIGINS luc cai, do init them => go cai dat duoc phep go.
+    /// false = da co tu truoc (web demo, website khac) => giu. null = manifest cua init cu: coi nhu khong them (giu origin).
+    /// </summary>
+    public bool? OriginAdded { get; init; }
+
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,

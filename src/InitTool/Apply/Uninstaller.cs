@@ -135,7 +135,11 @@ public static class Uninstaller
             return false;
         }
 
-        aiEnv.RemoveFromList("ALLOWED_ORIGINS", m.Origin);
+        // Chi go origin do chinh init them; origin co tu truoc (web demo, website khac) phai giu.
+        if (m.OriginAdded == true) aiEnv.RemoveFromList("ALLOWED_ORIGINS", m.Origin);
+        else if (m.OriginAdded is null)
+            io.Info($"Manifest cua ban init cu khong ghi origin '{m.Origin}' co phai do init them khong: giu nguyen trong ALLOWED_ORIGINS. "
+                    + "Neu khong con dung, tu xoa no khoi ALLOWED_ORIGINS trong .env cua repo AI.");
         aiEnv.RemoveFromListByPrefix("JWT_SITE_KEYS", m.SiteId + ":");
         aiEnv.Save();
 

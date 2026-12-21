@@ -348,6 +348,52 @@ public sealed class InstallerTests : IDisposable
     }
 
     [Fact]
+    public void Manifest_records_whether_init_added_origin()
+    {
+        var a = Project();
+        Assert.True(Installer.Apply(a.FullName, Plan(a), SiteId, "http://site", originAdded: true).OriginAdded);
+        var b = Project();
+        Assert.False(Installer.Apply(b.FullName, Plan(b), SiteId, "http://site", originAdded: false).OriginAdded);
+        var json = File.ReadAllText(Path.Combine(Installer.FindExistingBackup(b.FullName)!, Installer.ManifestName));
+        Assert.False(Manifest.FromJson(json).OriginAdded);
+    }
+
+    [Fact]
+    public void Uninstall_keeps_origin_that_existed_before_install()
+    {
+        var root = Project();
+        Installer.Apply(root.FullName, Plan(root), SiteId, "http://site", originAdded: false);
+        var env = NewEnv(root.Parent!, "ALLOWED_ORIGINS=http://localhost:5090,http://site\r\nJWT_SITE_KEYS=a:k1,is014:k2\r\n");
+
+        Assert.True(Uninstaller.Run(root.FullName, env, new ScriptedConsoleIO(true)));
+
+        var reloaded = EnvFile.Load(Path.Combine(root.Parent!.FullName, ".env"));
+        Assert.Equal("http://localhost:5090,http://site", reloaded.Get("ALLOWED_ORIGINS"));
+        Assert.Equal("a:k1", reloaded.Get("JWT_SITE_KEYS"));
+    }
+
+    [Fact]
+    public void Uninstall_old_manifest_without_origin_flag_keeps_origin_and_says_so()
+    {
+        var root = Project();
+        Installer.Apply(root.FullName, Plan(root), SiteId, "http://site");
+        // manifest cua ban init cu: khong co truong originAdded
+        var path = Path.Combine(Installer.FindExistingBackup(root.FullName)!, Installer.ManifestName);
+        var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        Assert.True(node.Remove("originAdded"));
+        File.WriteAllText(path, node.ToJsonString());
+        var env = NewEnv(root.Parent!, "ALLOWED_ORIGINS=http://localhost:5090,http://site\r\nJWT_SITE_KEYS=a:k1,is014:k2\r\n");
+        var io = new ScriptedConsoleIO(true);
+
+        Assert.True(Uninstaller.Run(root.FullName, env, io));
+
+        var reloaded = EnvFile.Load(Path.Combine(root.Parent!.FullName, ".env"));
+        Assert.Equal("http://localhost:5090,http://site", reloaded.Get("ALLOWED_ORIGINS"));
+        Assert.Equal("a:k1", reloaded.Get("JWT_SITE_KEYS"));
+        Assert.Contains(io.Output, l => l.Contains("http://site") && l.Contains("ALLOWED_ORIGINS"));
+    }
+
+    [Fact]
     public void Uninstall_without_co_changes_nothing()
     {
         var root = Project(gitignore: "bin/\n");
