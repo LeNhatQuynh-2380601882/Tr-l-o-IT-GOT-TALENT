@@ -13,7 +13,7 @@ khi stdin bị chuyển hướng, vì `build-init.bat` gọi `powershell -Comman
 | 1 | Chuẩn bị 3 website | PASS (kèm 2 chỉnh sửa môi trường cục bộ, xem dưới) |
 | 2 | IS014-Helpdesk | PASS |
 | 3 | WebDatVeXe | PASS (vai `User` không có trong bảng quy đổi nên token trống, tương đương Khách) |
-| 4 | App Node, AI tắt, tầng 3 | PASS. Phần "AI bật": Chưa kiểm - chờ API key |
+| 4 | App Node, AI tắt, tầng 3 | PASS. Phần "AI bật": Chưa kiểm - chờ API key. `unknown-go`: lỗi ghi mã Node vào dự án Go, đã sửa và chạy lại (xem dưới) |
 | 5 | `/ai-admin` | PASS (qua API với token admin; chưa mở bằng trình duyệt) |
 | 6 | Hỏi đáp qua API | Một phần: ngoại tuyến PASS. Gemini + nguồn khác: Chưa kiểm - chờ API key |
 | 7 | Gỡ cả 3 website | PASS (`git status --porcelain` rỗng; `.env` xem ghi chú) |
@@ -53,7 +53,17 @@ khi stdin bị chuyển hướng, vì `build-init.bat` gọi `powershell -Comman
     Đã sửa (xem mục Lỗi). Chạy lại sau sửa: đăng nhập `an` -> JWT `kid=node-app`, `role=staff`, `department_code=kinh-doanh`; `/api/chat/status` trả `staff`/`kinh-doanh`. Đăng nhập `binh` -> không có token (Khách).
 - `unknown-go` (AI tắt): tầng 3 hỏi ngôn ngữ (chỉ có PHP, C#, Node, Python), file layout `templates/base.html`, biểu thức người dùng/vai trò, vai trò, phòng ban, origin; hoàn thành, chèn widget vào layout và in hướng dẫn tự đăng ký route
   (`Chua co dong dang ky route tu dong ... app.use('/api/ai-token', require('./routes/ai-token'))`). Không có mã do AI sinh ra.
-  Lưu ý: vì tầng 3 không có lựa chọn "Go", chọn Node nên vẫn sinh `routes/ai-token.js` từ mẫu có sẵn (mẫu, không phải do AI). Kiểm tra gỡ: `git status --porcelain` rỗng (kể cả `.gitignore` do `init` tạo).
+  **Lỗi tìm thấy (review cuối):** tầng 3 không có lựa chọn cho ngôn ngữ khác nên phải chọn Node, và `init` đã ghi `routes/ai-token.js` (mã Node, từ mẫu) vào một dự án Go,
+  một file không bao giờ chạy được ở đó. Đường AI tự viết mã endpoint cho ngôn ngữ lạ cũng bị bỏ theo quyết định: không bao giờ ghi mã endpoint do AI viết.
+  **Đã sửa:** tầng 3 có thêm lựa chọn `Khac (tu viet endpoint)`; với mọi ngôn ngữ ngoài PHP/C#/Node/Python (do người dùng chọn hoặc do AI nhận diện), `init` chỉ chèn thẻ widget vào layout,
+  tạo file khóa `.env.tro-ly-ai` và thêm `.gitignore`, rồi in hướng dẫn tự viết endpoint (HS256, header `kid`, các claim, `exp - iat = 600`, đọc khóa từ file khóa, không bao giờ `admin`,
+  `{"token": ...}`/`{"token": null}`, `Cache-Control: no-store`, URL endpoint đầy đủ, bảng quy đổi vai trò).
+  **Chạy lại sau sửa (21/12/2026, `installer\bin\init.exe` build lại, bản sao tạm của fixture `tests/InitTool.Tests/fixtures/unknown-go`, AI tắt, repo AI giả trong thư mục tạm):**
+  chọn `5. Khac (tu viet endpoint)`, layout `templates/base.html`, URL mặc định `/api/ai-token`, vai trò `user` -> guest, `nv` -> staff/`ky-thuat`, gõ `CO`.
+  Diff chỉ có `.env.tro-ly-ai` (khóa đã che `****`) và `templates/base.html` (thẻ widget); `git status --porcelain --untracked-files=all` sau khi cài: ` M templates/base.html`, `?? .gitignore`
+  (file khóa đã bị `.gitignore`). **Không có file endpoint nào được ghi** (không `.go`, không `routes/`). Hướng dẫn JWT in ra đủ các mục trên.
+  Bước nối với lõi báo lỗi như dự kiến vì repo AI giả không có dịch vụ `core-api` (`no such service: core-api`); `init go` rồi gỡ sạch: `git status --porcelain` rỗng,
+  `ALLOWED_ORIGINS`/`JWT_SITE_KEYS` trong `.env` giả trở về như trước.
 - Thư mục có dấu cách và tiếng Việt (`Dự án Thử`): `cai-dat.bat` qua bước 1-3 và gọi được `init.exe` với đường dẫn này; `init.exe cai` rồi `go` trên thư mục đó chạy tốt, `git status` rỗng sau khi gỡ.
 - **Chưa kiểm - chờ API key:** AI bật (`cai-ai.bat`), tầng 2 AI tự nhận diện app Node.
 
