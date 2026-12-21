@@ -73,7 +73,7 @@ Cần Docker Desktop (Windows) hoặc Docker Engine + Compose (Linux/macOS).
 Lần đầu, script tự tạo `.env` từ `.env.example` và sinh `JWT_SIGNING_KEY`, `POSTGRES_PASSWORD`, `HOST_DB_READONLY_PASSWORD` ngẫu nhiên
 (trên Windows qua `scripts/tao-env.ps1`). Mật khẩu DB chỉ được đổi khi `.env` vừa tạo hoặc sau `reset-du-lieu`, vì PostgreSQL đã khởi tạo bằng mật khẩu cũ.
 Script chờ lõi AI trả lời `/api/health` rồi mới mở trình duyệt.
-Nguồn AI chọn bằng `cai-ai.bat` (Windows; menu: Groq, OpenRouter, Google Gemini, Ollama chạy trên máy, hoặc offline). Script kiểm tra khóa rồi ghi
+Nguồn AI chọn bằng `cai-ai.bat` (Windows; menu: Groq, OpenRouter, Google Gemini, Ollama chạy trên máy, hoặc offline). Script kiểm tra khóa, gọi thử thật một câu ngắn bằng model đã chọn (Gemini gợi ý `gemini-flash-lite-latest`; model lỗi thì in lỗi của nhà cung cấp và hỏi lại), rồi ghi
 `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` vào `.env` và khởi động lại lõi. Chỉ Groq, OpenRouter, Gemini gửi câu hỏi + đoạn đã lọc ra nước ngoài;
 **Ollama** chạy ngay trên máy nên dữ liệu không rời máy, và widget báo đúng theo nguồn đang dùng. Chưa chọn nguồn nào (hoặc `.env` cũ không có khóa)
 thì trợ lý chạy **chế độ offline**: trích nguyên văn đoạn tài liệu tìm được, vẫn kèm nguồn và vẫn lọc quyền như cũ. `.env` cũ chỉ có `GEMINI_API_KEY` vẫn chạy như trước.

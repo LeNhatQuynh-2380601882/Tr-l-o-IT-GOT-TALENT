@@ -1,9 +1,11 @@
 ﻿# ============================================================================
 # cai-ai.ps1 - cai-ai.bat goi file nay: chon nguon AI, kiem tra khoa, ghi AI_* vao .env
 #
-# Buoc: chon nguon (1-5) -> dan khoa (an, khong in ra) -> GET {base}/models kiem tra khoa
-#       -> chon model -> ghi AI_BASE_URL, AI_API_KEY, AI_MODEL vao .env -> khoi dong lai core-api.
-# Loi (khoa sai, mang) -> in [LOI] va KHONG ghi gi vao .env.
+# Buoc: chon nguon (1-5) -> dan khoa (an, khong in ra) -> GET {base}/models lay danh sach model
+#       -> chon model -> goi THAT 1 lan chat completion ngan voi model da chon (Test-AiKey)
+#       -> loi thi in thong bao cua nha cung cap (da che khoa) va hoi lai model
+#       -> ghi AI_BASE_URL, AI_API_KEY, AI_MODEL vao .env -> khoi dong lai core-api.
+# Loi (khoa sai, mang, model hong) -> in [LOI] va KHONG ghi gi vao .env.
 #
 # Tham so de kiem thu: -EnvPath (mac dinh .env o thu muc goc), -KhongKhoiDongLai (bo qua docker compose).
 # Phan menu chi chay khi file duoc goi truc tiep; dot-source (. cai-ai.ps1) chi nap cac ham.
@@ -31,36 +33,140 @@ function Get-AiProviderList {
     )
 }
 
+# Goi HTTP that. Tra ve @{ Status (0 = khong ket noi duoc); Body (chuoi) }. Khong bao gio nem loi ra ngoai.
+# Test thay ham nay bang scriptblock cung tham so (-Http).
+function Invoke-AiHttp {
+    param([string]$Method, [string]$Url, [hashtable]$Headers, [string]$Body, [int]$TimeoutSec)
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    } catch { }
+    try {
+        $tham = @{ Uri = $Url; Method = $Method; Headers = $Headers; TimeoutSec = $TimeoutSec; UseBasicParsing = $true }
+        if ($Body) {
+            $tham['Body'] = [System.Text.Encoding]::UTF8.GetBytes($Body)
+            $tham['ContentType'] = 'application/json; charset=utf-8'
+        }
+        $r = Invoke-WebRequest @tham
+        return @{ Status = [int]$r.StatusCode; Body = [string]$r.Content }
+    } catch {
+        $ma = 0
+        if ($_.Exception.Response) { $ma = [int]$_.Exception.Response.StatusCode }
+        $noiDung = ''
+        if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $noiDung = [string]$_.ErrorDetails.Message }
+        elseif ($_.Exception.Response) {
+            try {
+                $doc = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+                $noiDung = $doc.ReadToEnd()
+            } catch { }
+        }
+        return @{ Status = $ma; Body = $noiDung }
+    }
+}
+
+# Lay thong bao loi cua nha cung cap tu than tra ve ({"error":{"message"}}, [{"error":...}] cua Gemini...),
+# che khoa (neu nha cung cap lap lai khoa), cat ngan. Khong bao gio in khoa.
+function Get-AiErrorMessage {
+    param([AllowEmptyString()][string]$Body, [AllowEmptyString()][string]$ApiKey = '')
+    $tin = ''
+    if ($Body) {
+        try {
+            $j = $Body | ConvertFrom-Json
+            if ($j -is [array] -and $j.Count -gt 0) { $j = $j[0] }
+            if ($j.error -and $j.error.message) { $tin = [string]$j.error.message }
+            elseif ($j.error -is [string]) { $tin = [string]$j.error }
+            elseif ($j.message) { $tin = [string]$j.message }
+        } catch { }
+        if (-not $tin) { $tin = $Body }
+    }
+    if ($ApiKey) { $tin = $tin.Replace($ApiKey, '****') }
+    $tin = ($tin -replace '\s+', ' ').Trim()
+    if ($tin.Length -gt 300) { $tin = $tin.Substring(0, 300) + '...' }
+    return $tin
+}
+
+function New-AiHeaders([string]$ApiKey) {
+    $h = @{}
+    if ($ApiKey) { $h['Authorization'] = 'Bearer ' + $ApiKey }
+    return $h
+}
+
 # Goi GET {base}/models. Tra ve @{ Ok; Models (mang id); Loi }. Khong bao gio nem loi ra ngoai.
+function Get-AiModelList {
+    param(
+        [Parameter(Mandatory = $true)][string]$BaseUrl,
+        [AllowEmptyString()][string]$ApiKey = '',
+        [int]$TimeoutSec = 25,
+        [scriptblock]$Http = ${function:Invoke-AiHttp}
+    )
+    $r = & $Http 'GET' ($BaseUrl.TrimEnd('/') + '/models') (New-AiHeaders $ApiKey) '' $TimeoutSec
+    $ma = [int]$r.Status
+    if ($ma -eq 401 -or $ma -eq 403) { return @{ Ok = $false; Models = @(); Loi = "Khoa bi tu choi (HTTP $ma). Kiem tra lai khoa." } }
+    if ($ma -eq 0) { return @{ Ok = $false; Models = @(); Loi = 'Khong ket noi duoc (kiem tra mang, hoac Ollama da chay chua).' } }
+    if ($ma -lt 200 -or $ma -gt 299) { return @{ Ok = $false; Models = @(); Loi = "May chu tra loi loi HTTP ${ma}: $(Get-AiErrorMessage -Body $r.Body -ApiKey $ApiKey)" } }
+    $ds = @()
+    try {
+        $tl = $r.Body | ConvertFrom-Json
+        if ($tl -and $tl.data) {
+            foreach ($m in $tl.data) {
+                if ($m.id) { $ds += ([string]$m.id -replace '^models/', '') }
+            }
+        }
+    } catch { }
+    if ($ds.Count -eq 0) { return @{ Ok = $false; Models = @(); Loi = 'May chu khong tra ve model nao.' } }
+    return @{ Ok = $true; Models = $ds; Loi = '' }
+}
+
+# Kiem tra THAT: 1 lan POST {base}/chat/completions voi model da chon, 1 tin nhan ngan, max_tokens nho.
+# Tra ve @{ Ok; Loi }; Loi la thong bao cua nha cung cap (da che khoa). Khong bao gio nem loi ra ngoai.
 function Test-AiKey {
     param(
         [Parameter(Mandatory = $true)][string]$BaseUrl,
         [AllowEmptyString()][string]$ApiKey = '',
-        [int]$TimeoutSec = 25
+        [Parameter(Mandatory = $true)][string]$Model,
+        [int]$TimeoutSec = 25,
+        [scriptblock]$Http = ${function:Invoke-AiHttp}
     )
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    } catch { }
-    $url = $BaseUrl.TrimEnd('/') + '/models'
-    $headers = @{}
-    if ($ApiKey) { $headers['Authorization'] = 'Bearer ' + $ApiKey }
-    try {
-        $tl = Invoke-RestMethod -Uri $url -Headers $headers -Method Get -TimeoutSec $TimeoutSec -UseBasicParsing
-    } catch {
-        $ma = 0
-        if ($_.Exception.Response) { $ma = [int]$_.Exception.Response.StatusCode }
-        if ($ma -eq 401 -or $ma -eq 403) { return @{ Ok = $false; Models = @(); Loi = "Khoa bi tu choi (HTTP $ma). Kiem tra lai khoa." } }
-        if ($ma -gt 0) { return @{ Ok = $false; Models = @(); Loi = "May chu tra loi loi HTTP $ma." } }
-        return @{ Ok = $false; Models = @(); Loi = 'Khong ket noi duoc (kiem tra mang, hoac Ollama da chay chua).' }
-    }
-    $ds = @()
-    if ($tl -and $tl.data) {
-        foreach ($m in $tl.data) {
-            if ($m.id) { $ds += ([string]$m.id -replace '^models/', '') }
+    $than = @{ model = $Model; messages = @(@{ role = 'user'; content = 'Tra loi mot chu: ok' }); max_tokens = 5 } | ConvertTo-Json -Depth 5 -Compress
+    $r = & $Http 'POST' ($BaseUrl.TrimEnd('/') + '/chat/completions') (New-AiHeaders $ApiKey) $than $TimeoutSec
+    $ma = [int]$r.Status
+    if ($ma -ge 200 -and $ma -le 299) { return @{ Ok = $true; Loi = '' } }
+    if ($ma -eq 0) { return @{ Ok = $false; Loi = 'Khong ket noi duoc (kiem tra mang, hoac Ollama da chay chua).' } }
+    $tin = Get-AiErrorMessage -Body $r.Body -ApiKey $ApiKey
+    if (-not $tin) { $tin = '(khong co noi dung)' }
+    return @{ Ok = $false; Loi = "HTTP ${ma}: $tin" }
+}
+
+# Hoi chon model roi kiem tra that; model hong thi in loi cua nha cung cap va hoi lai.
+# Tra ve ten model dung duoc, hoac $null sau MaxTries lan (khi do KHONG ghi gi vao .env).
+function Select-WorkingAiModel {
+    param(
+        [Parameter(Mandatory = $true)][string]$BaseUrl,
+        [AllowEmptyString()][string]$ApiKey = '',
+        [Parameter(Mandatory = $true)][string[]]$Models,
+        [AllowEmptyString()][string]$DefaultModel = '',
+        [Parameter(Mandatory = $true)][scriptblock]$ReadAnswer,
+        [int]$TimeoutSec = 25,
+        [int]$MaxTries = 5,
+        [scriptblock]$Http = ${function:Invoke-AiHttp}
+    )
+    $hien = @($Models | Select-Object -First 20)
+    for ($lan = 1; $lan -le $MaxTries; $lan++) {
+        $traLoi = [string](& $ReadAnswer)
+        $traLoi = $traLoi.Trim()
+        $model = $DefaultModel
+        if ($traLoi) {
+            $so = 0
+            if ([int]::TryParse($traLoi, [ref]$so) -and $so -ge 1 -and $so -le $hien.Count) { $model = $hien[$so - 1] }
+            else { $model = $traLoi }
         }
+        if (-not $model) { Write-Host '[LOI] Chua chon model.'; continue }
+        Write-Host "Dang thu model $model ..."
+        $kq = Test-AiKey -BaseUrl $BaseUrl -ApiKey $ApiKey -Model $model -TimeoutSec $TimeoutSec -Http $Http
+        if ($kq.Ok) { return $model }
+        Write-Host "[LOI] Model '$model' khong dung duoc: $($kq.Loi)"
+        Write-Host 'Chon model khac.'
     }
-    if ($ds.Count -eq 0) { return @{ Ok = $false; Models = @(); Loi = 'May chu khong tra ve model nao.' } }
-    return @{ Ok = $true; Models = $ds; Loi = '' }
+    return $null
 }
 
 # Goi y model mac dinh theo nguon
@@ -71,7 +177,8 @@ function Get-AiDefaultModel {
     )
     if ($Models.Count -eq 0) { return $null }
     switch ($Provider) {
-        'Gemini'     { if ($Models -contains 'gemini-2.5-flash') { return 'gemini-2.5-flash' } }
+        # gemini-2.5-flash da bi Google ngung cho nguoi dung moi (404 "no longer available to new users")
+        'Gemini'     { if ($Models -contains 'gemini-flash-lite-latest') { return 'gemini-flash-lite-latest' } }
         'Groq'       { if ($Models -contains 'llama-3.3-70b-versatile') { return 'llama-3.3-70b-versatile' } }
         'OpenRouter' { foreach ($m in $Models) { if ($m -like '*:free') { return $m } } }
     }
@@ -155,7 +262,7 @@ function Invoke-CaiAiMenu {
         if ($ncc.Ten -eq 'Ollama') { $diaChiKiemTra = $script:OllamaKiemTra; $timeout = 90 }
 
         Write-Host 'Dang kiem tra khoa...'
-        $kq = Test-AiKey -BaseUrl $diaChiKiemTra -ApiKey $khoa -TimeoutSec $timeout
+        $kq = Get-AiModelList -BaseUrl $diaChiKiemTra -ApiKey $khoa -TimeoutSec $timeout
         if (-not $kq.Ok) {
             Write-Host "[LOI] $($kq.Loi)"
             Write-Host '.env chua bi thay doi.'
@@ -169,12 +276,12 @@ function Invoke-CaiAiMenu {
         $i = 1
         foreach ($m in $hien) { Write-Host ("  {0,2}. {1}" -f $i, $m); $i++ }
         Write-Host ''
-        $traLoi = (Read-Host "Nhap so hoac ten model (Enter = $macDinh)").Trim()
-        $model = $macDinh
-        if ($traLoi) {
-            $so = 0
-            if ([int]::TryParse($traLoi, [ref]$so) -and $so -ge 1 -and $so -le $hien.Count) { $model = $hien[$so - 1] }
-            else { $model = $traLoi }
+        $hoiModel = { Read-Host "Nhap so hoac ten model (Enter = $macDinh)" }.GetNewClosure()
+        $model = Select-WorkingAiModel -BaseUrl $diaChiKiemTra -ApiKey $khoa -Models $kq.Models -DefaultModel $macDinh `
+            -ReadAnswer $hoiModel -TimeoutSec $timeout
+        if (-not $model) {
+            Write-Host '[LOI] Khong co model nao chay duoc. .env chua bi thay doi.'
+            return 1
         }
 
         Save-AiSettings -Path $Path -BaseUrl $ncc.Base -ApiKey $khoa -Model $model

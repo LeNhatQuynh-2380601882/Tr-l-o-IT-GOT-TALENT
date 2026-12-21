@@ -225,7 +225,9 @@ Muốn trợ lý diễn đạt tự nhiên hơn, nhấp đúp `cai-ai.bat` ở t
 | Ollama (chạy trên máy bạn) | không | **không rời máy bạn**; cài Ollama trước: https://ollama.com/download |
 | Offline | không | không gửi đi đâu |
 
-Script kiểm tra khóa, ghi `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` vào `.env` rồi khởi động lại lõi AI. Dòng cảnh báo trong widget
+Script lấy danh sách model, cho chọn model (Gemini gợi ý `gemini-flash-lite-latest`; `gemini-2.5-flash` đã bị Google ngừng cho người dùng mới),
+rồi **gọi thử thật một câu ngắn** bằng đúng model đã chọn. Model lỗi thì script in thông báo lỗi của nhà cung cấp (không in khóa) và hỏi lại model,
+chưa ghi gì. Chạy được mới ghi `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` vào `.env` rồi khởi động lại lõi AI. Dòng cảnh báo trong widget
 (“đang nói với AI”, “dữ liệu được xử lý ở nước ngoài”) đổi theo nguồn bạn chọn: chọn Ollama hoặc offline thì widget không còn báo xử lý ở nước ngoài.
 Muốn đổi nguồn, chạy lại `cai-ai.bat`. (`.env` cũ chỉ có `GEMINI_API_KEY` vẫn chạy như trước.)
 

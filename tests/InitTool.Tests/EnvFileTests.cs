@@ -110,7 +110,7 @@ public class EnvFileTests : IDisposable
     [Fact]
     public void AiSettings_legacy_gemini_default_model_and_none()
     {
-        Assert.Equal("gemini-2.5-flash", AiSettings.FromEnv(EnvFile.Load(Write("GEMINI_API_KEY=k\nGEMINI_MODEL=\n")))!.Model);
+        Assert.Equal("gemini-flash-lite-latest", AiSettings.FromEnv(EnvFile.Load(Write("GEMINI_API_KEY=k\nGEMINI_MODEL=\n")))!.Model);
         Assert.Null(AiSettings.FromEnv(EnvFile.Load(Write("OTHER=1\n"))));
     }
 

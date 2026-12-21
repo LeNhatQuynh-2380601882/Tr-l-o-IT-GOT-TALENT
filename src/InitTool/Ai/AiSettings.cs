@@ -22,7 +22,7 @@ public sealed record AiSettings(string BaseUrl, string? ApiKey, string Model, st
 
         var geminiKey = Clean(env.GetValue("GEMINI_API_KEY"));
         if (geminiKey is not null)
-            return new AiSettings(GeminiOpenAiBase, geminiKey, Clean(env.GetValue("GEMINI_MODEL")) ?? "gemini-2.5-flash", "Google Gemini");
+            return new AiSettings(GeminiOpenAiBase, geminiKey, Clean(env.GetValue("GEMINI_MODEL")) ?? "gemini-flash-lite-latest", "Google Gemini");
 
         return null;
     }
