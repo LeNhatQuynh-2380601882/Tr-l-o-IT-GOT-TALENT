@@ -74,8 +74,10 @@ public class CoreAdminClientTests
             };
         });
 
-        await Client(h).EnsureDepartmentsAsync(new[] { ("ky-thuat", "Ky thuat"), ("kinh-doanh", "Kinh doanh"), ("nhan-su", "Nhan su") }, default);
+        var existing = await Client(h).EnsureDepartmentsAsync(new[] { ("ky-thuat", "Ky thuat"), ("kinh-doanh", "Kinh doanh"), ("nhan-su", "Nhan su") }, default);
 
+        // phong ban da co tu truoc => tra ve de CLI canh bao dung chung tai lieu noi bo
+        Assert.Equal(new[] { "kinh-doanh", "nhan-su" }, existing);
         Assert.Equal(3, h.Requests.Count);
         Assert.All(h.Requests, r =>
         {

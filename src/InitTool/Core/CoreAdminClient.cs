@@ -29,9 +29,13 @@ public sealed class CoreAdminClient(HttpClient http, string coreUrl, string main
         }
     }
 
-    /// <summary>Tao tung phong ban; phong ban da co (409, hoac 400 co thong bao trung) coi nhu thanh cong.</summary>
-    public async Task EnsureDepartmentsAsync(IEnumerable<(string Code, string Name)> deps, CancellationToken ct)
+    /// <summary>
+    /// Tao tung phong ban; phong ban da co (409, hoac 400 co thong bao trung) coi nhu thanh cong.
+    /// Tra ve ma cac phong ban DA CO tu truoc (dung chung voi web demo/website khac) de CLI canh bao.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> EnsureDepartmentsAsync(IEnumerable<(string Code, string Name)> deps, CancellationToken ct)
     {
+        var existing = new List<string>();
         foreach (var (code, name) in deps)
         {
             using var req = new HttpRequestMessage(HttpMethod.Post, _coreUrl + "/api/admin/departments")
@@ -41,8 +45,13 @@ public sealed class CoreAdminClient(HttpClient http, string coreUrl, string main
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", AdminToken(ApiTokenLife));
 
             using var resp = await http.SendAsync(req, ct);
-            if (resp.IsSuccessStatusCode || resp.StatusCode == HttpStatusCode.Conflict) continue;
-            if (resp.StatusCode == HttpStatusCode.BadRequest && IsDuplicateMessage(await resp.Content.ReadAsStringAsync(ct))) continue;
+            if (resp.IsSuccessStatusCode) continue;
+            if (resp.StatusCode == HttpStatusCode.Conflict
+                || (resp.StatusCode == HttpStatusCode.BadRequest && IsDuplicateMessage(await resp.Content.ReadAsStringAsync(ct))))
+            {
+                existing.Add(code);
+                continue;
+            }
 
             throw new InvalidOperationException(
                 $"Loi tao phong ban '{code}': loi tra ve ma {(int)resp.StatusCode}"
@@ -50,6 +59,7 @@ public sealed class CoreAdminClient(HttpClient http, string coreUrl, string main
                     ? " (kiem tra JWT_SIGNING_KEY trong .env co khop voi loi dang chay)."
                     : "."));
         }
+        return existing;
     }
 
     /// <summary>Link vao /ai-admin co token admin trong phan #fragment (khong gui len may chu). Token song `life`.</summary>

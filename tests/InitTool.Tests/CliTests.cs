@@ -16,6 +16,7 @@ public class CliTests : IDisposable
     private int _dockerExit;
     private Exception? _dockerThrows;
     private readonly List<string> _departmentPosts = new();
+    private System.Net.HttpStatusCode _departmentStatus = System.Net.HttpStatusCode.OK;
 
     public CliTests()
     {
@@ -71,7 +72,10 @@ public class CliTests : IDisposable
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
         {
             if (r.Method == HttpMethod.Post)
+            {
                 t._departmentPosts.Add(r.Content is null ? "" : await r.Content.ReadAsStringAsync(ct));
+                return new HttpResponseMessage(t._departmentStatus) { Content = new StringContent("{\"error\":\"Phong ban da co.\"}") };
+            }
             return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("{}") };
         }
     }
@@ -249,6 +253,31 @@ public class CliTests : IDisposable
         Assert.DoesNotContain("is014-helpdesk:", env.Get("JWT_SITE_KEYS")!);
         var call = Assert.Single(_docker);
         Assert.Equal(new[] { "docker", "compose", "up", "-d", "core-api" }, call.Argv);
+    }
+
+    [RuntimeFact("git")]
+    public async Task Cli_cai_warns_when_department_already_exists_before_summary()
+    {
+        GitInit();
+        _departmentStatus = System.Net.HttpStatusCode.Conflict; // phong ky-thuat da co (vd cua web demo)
+        var io = Script();
+
+        Assert.Equal(0, await Run(io, Cai()));
+
+        var warn = io.Warnings.FindIndex(l => l.Contains("ky-thuat") && l.Contains("tai lieu noi bo"));
+        Assert.True(warn >= 0, string.Join("\n", io.Warnings));
+        Assert.True(warn >= 0 && io.Output.IndexOf(io.Warnings[warn]) < io.Output.FindIndex(l => l.StartsWith("HOAN TAT")));
+    }
+
+    [RuntimeFact("git")]
+    public async Task Cli_cai_new_department_prints_no_sharing_warning()
+    {
+        GitInit();
+        var io = Script();
+
+        Assert.Equal(0, await Run(io, Cai()));
+
+        Assert.DoesNotContain(io.Warnings, l => l.Contains("tai lieu noi bo"));
     }
 
     [RuntimeFact("git")]

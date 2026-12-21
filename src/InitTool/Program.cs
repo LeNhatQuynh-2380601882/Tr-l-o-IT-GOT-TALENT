@@ -188,6 +188,7 @@ public static class Program
         // Tu day website da bi sua: moi loi phai noi ro da cai gi va cach go.
         var admin = new CoreAdminClient(http(), o.CoreUrl, mainKey, env.GetValue("JWT_ISSUER").NullIfEmpty() ?? TemplateRenderer.Issuer,
             env.GetValue("JWT_AUDIENCE").NullIfEmpty() ?? TemplateRenderer.Audience);
+        IReadOnlyList<string> sharedDepartments;
         try
         {
             env.AddToList("ALLOWED_ORIGINS", answers.SiteOrigin);
@@ -200,7 +201,7 @@ public static class Program
             if (!await WaitForCoreAsync(admin, ct))
                 throw new InvalidOperationException($"Loi chua len sau {CoreWait.TotalSeconds:0} giay tai {o.CoreUrl}.");
 
-            await admin.EnsureDepartmentsAsync(answers.Departments, ct);
+            sharedDepartments = await admin.EnsureDepartmentsAsync(answers.Departments, ct);
         }
         catch (Exception e)
         {
@@ -214,6 +215,12 @@ public static class Program
             PrintNotes(io, cs.ManualNotes);
             return Failed;
         }
+
+        // Phong ban da co tu truoc trong loi = dung chung tai lieu noi bo voi web demo/website khac
+        foreach (var code in sharedDepartments)
+            io.Warn($"CANH BAO: phong ban '{code}' da co san trong loi (cua web demo hoac website khac). "
+                    + $"Nhan vien cua website nay duoc quy doi vao phong '{code}' se xem duoc tai lieu noi bo va du lieu cua phong '{code}'. "
+                    + "Neu khong muon dung chung, go cai dat roi cai lai voi ma phong ban khac.");
 
         // ---- tong ket ----
         io.Info("");
