@@ -210,4 +210,61 @@ public class Tier3Tests : IDisposable
         Assert.Throws<InvalidOperationException>(() => Tier3Questions.Complete(Detected(layout: null), PhpSite(), io));
         Assert.Equal(Tier3Questions.MaxAttempts, io.Asked.Count);
     }
+
+    [Fact]
+    public void Ai_supplied_role_with_code_characters_is_dropped_with_warning()
+    {
+        var io = new ScriptedConsoleIO().Pick(1);
+
+        var result = Tier3Questions.Complete(Detected(roles: new[] { "x'; system('id'); '", "it" }), PhpSite(), io);
+
+        Assert.Equal(new[] { "it" }, result.Detection.Roles);
+        Assert.DoesNotContain(result.RoleMap.Keys, k => k.Contains('\''));
+        Assert.Contains(io.Warnings, w => w.Contains("1") && w.Contains("vai tro"));
+        Assert.DoesNotContain(io.Output, o => o.Contains("system("));
+    }
+
+    [Fact]
+    public void Ai_supplied_department_value_with_underscores_is_dropped()
+    {
+        var io = new ScriptedConsoleIO().Pick(1, 1).Answer("ky-thuat");
+
+        var result = Tier3Questions.Complete(Detected(dept: "$_SESSION['d']", depts: new[] { "__class__", "IT" }), PhpSite(), io);
+
+        Assert.Equal(new[] { "IT" }, result.Detection.DepartmentValues);
+        Assert.Equal(new[] { "IT" }, result.DepartmentMap.Keys);
+    }
+
+    [Fact]
+    public void Typed_role_with_quote_is_asked_again_and_vietnamese_is_accepted()
+    {
+        var io = new ScriptedConsoleIO().Pick(1, 1).Answer("a\"b, it", "Nh\u00e2n vi\u00ean, K\u1ef9 thu\u1eadt", "", "", "");
+
+        var result = Tier3Questions.Complete(Detected(roles: Array.Empty<string>()), PhpSite(), io);
+
+        Assert.Equal(new[] { "Nh\u00e2n vi\u00ean", "K\u1ef9 thu\u1eadt" }, result.Detection.Roles);
+        Assert.Single(io.Warnings, w => w.Contains("khong hop le"));
+    }
+
+    [Fact]
+    public void Typed_role_with_double_underscore_is_rejected()
+    {
+        var io = new ScriptedConsoleIO().Pick(1).Answer("__class__", "it", "", "");
+
+        var result = Tier3Questions.Complete(Detected(roles: Array.Empty<string>()), PhpSite(), io);
+
+        Assert.Equal(new[] { "it" }, result.Detection.Roles);
+    }
+
+    [Fact]
+    public void Department_display_name_is_sanitized()
+    {
+        var io = new ScriptedConsoleIO().Pick(1).Answer("ky-thuat", "Ky\u0001 thuat" + new string('x', 200));
+
+        var result = Tier3Questions.Complete(Detected(roles: new[] { "it" }), PhpSite(), io);
+
+        var name = result.Departments.Single().Name;
+        Assert.DoesNotContain(name, char.IsControl);
+        Assert.Equal(100, name.Length);
+    }
 }

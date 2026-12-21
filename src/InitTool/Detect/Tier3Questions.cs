@@ -53,16 +53,18 @@ public static class Tier3Questions
         var role = d.RoleExpr
             ?? AskExpression(io, d.Language, "Bieu thuc lay vai tro cua nguoi dung dang nhap");
 
-        var roles = d.Roles.Count > 0
-            ? Distinct(d.Roles)
-            : AskList(io, "Cac vai tro cua website (cach nhau dau phay, vi du user,it,admin)");
+        IReadOnlyList<string> roles = FromDetection(d.Roles, "vai tro", io);
+        if (roles.Count == 0)
+            roles = AskList(io, "Cac vai tro cua website (cach nhau dau phay, vi du user,it,admin)");
 
         var perUser = d.DepartmentExpr is not null;
         IReadOnlyList<string> deptValues = Array.Empty<string>();
         if (perUser)
-            deptValues = d.DepartmentValues.Count > 0
-                ? Distinct(d.DepartmentValues)
-                : AskList(io, "Cac gia tri phong ban cua website (cach nhau dau phay, vi du IT,KD)");
+        {
+            deptValues = FromDetection(d.DepartmentValues, "gia tri phong ban", io);
+            if (deptValues.Count == 0)
+                deptValues = AskList(io, "Cac gia tri phong ban cua website (cach nhau dau phay, vi du IT,KD)");
+        }
 
         // --- quy doi vai tro ---
         var roleMap = new Dictionary<string, RoleMapping>(StringComparer.Ordinal)
@@ -99,7 +101,9 @@ public static class Tier3Questions
         foreach (var code in codes)
         {
             var name = io.Ask($"Ten hien thi cua phong ban '{code}'", code);
-            departments.Add((code, string.IsNullOrWhiteSpace(name) ? code : name.Trim()));
+            name = new string(name.Where(c => !char.IsControl(c)).ToArray()).Trim();
+            if (name.Length > MaxNameLength) name = name[..MaxNameLength].Trim();
+            departments.Add((code, name.Length == 0 ? code : name));
         }
 
         var origin = AskValid<string>(io, "Dia chi goc (origin) cua website, chi gom http(s)://may:cong, khong co duong dan",
@@ -192,7 +196,11 @@ public static class Tier3Questions
         => AskValid<List<string>>(io, question, null, raw =>
         {
             var items = Distinct(raw.Split(','));
-            return items.Count > 0 ? (items, null) : (null, "Can it nhat mot gia tri.");
+            if (items.Count == 0) return (null, "Can it nhat mot gia tri.");
+            var bad = items.FirstOrDefault(i => !IsSafeName(i));
+            return bad is null
+                ? (items, null)
+                : (null, $"Gia tri '{bad}' khong hop le: chi dung chu cai (co dau), so, dau cach va _ . @ : -, toi da {MaxNameLength} ky tu, khong co '__'.");
         });
 
     private static string AskDepartmentCode(IConsoleIO io, string question, string suggestion)
@@ -209,6 +217,23 @@ public static class Tier3Questions
         var index = io.Choose($"Vai tro '{siteRole}' cua website ung voi vai tro nao cua tro ly AI?", AiRoleLabels);
         if (index < 0 || index >= AiRoles.Length) throw new InvalidOperationException("Khong nhan duoc lua chon vai tro.");
         return AiRoles[index];
+    }
+
+    // ten vai tro / gia tri phong ban cua website se thanh khoa trong ma sinh ra: chi nhan ky tu an toan
+    private static readonly Regex SafeNameRx = new(@"^[\p{L}\p{N} _.@:-]+$", RegexOptions.CultureInvariant);
+    private const int MaxNameLength = 100;
+
+    private static bool IsSafeName(string value)
+        => value.Length is > 0 and <= MaxNameLength && SafeNameRx.IsMatch(value) && !value.Contains("__");
+
+    /// <summary>Gia tri do tang 1-2 de xuat: loai gia tri khong an toan, bao so luong (khong in gia tri goc).</summary>
+    private static List<string> FromDetection(IEnumerable<string> raw, string label, IConsoleIO io)
+    {
+        var all = Distinct(raw);
+        var safe = all.Where(IsSafeName).ToList();
+        if (safe.Count < all.Count)
+            io.Warn($"Bo {all.Count - safe.Count} {label} do de xuat co ky tu khong an toan.");
+        return safe;
     }
 
     private static List<string> Distinct(IEnumerable<string> raw)
