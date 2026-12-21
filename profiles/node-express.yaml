@@ -32,5 +32,5 @@ endpoint:
   url: "/api/ai-token"
 dang_ky:
   file: "app.js"
-  chen_sau: '^.*=\s*express\(\)\s*;?\s*$'
+  chen_sau: '^\s*\w+\.use\(\s*(?:\w+\.)?session\(.*\)\s*\)\s*;?\s*$'
   dong: "app.use('/api/ai-token', require('./routes/ai-token'));"

@@ -64,6 +64,19 @@ public class Tier1DetectorTests
     }
 
     [Fact]
+    public void Node_registration_goes_after_the_session_middleware()
+    {
+        // req.session chi co sau app.use(session(...)): dong dang ky phai nam SAU dong do, khong phai ngay sau express().
+        var r = Detect("node-express");
+        var lines = File.ReadAllLines(Path.Combine(Fixture("node-express"), "app.js"));
+        var rx = new System.Text.RegularExpressions.Regex(r!.Registration!.InsertAfterRegex);
+        var hit = Array.FindIndex(lines, l => rx.IsMatch(l));
+
+        Assert.True(hit >= 0, "regex dang ky phai khop mot dong");
+        Assert.Contains("session(", lines[hit]);
+    }
+
+    [Fact]
     public void Flask_fixture_detected()
     {
         var r = Detect("flask-app");
