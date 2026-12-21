@@ -130,6 +130,25 @@ public class OpenAiClientTests
     }
 
     [Fact]
+    public async Task Tool_loop_echoes_only_role_content_tool_calls()
+    {
+        // Nhà cung cấp trả thêm trường lạ (reasoning, refusal, annotations...) => không gửi lại nguyên văn
+        var reply = JsonNode.Parse(ToolCall("c1", "f", "{}"))!;
+        var msg = reply["choices"]![0]!["message"]!.AsObject();
+        msg["reasoning_content"] = "suy nghi noi bo";
+        msg["refusal"] = null;
+        msg["annotations"] = new JsonArray();
+        var h = new FakeHandler().Reply(HttpStatusCode.OK, reply.ToJsonString()).Reply(HttpStatusCode.OK, Content("ok"));
+        var tools = new[] { new AiTool("f", "mo ta", new[] { "x" }) };
+
+        await Make(h).GenerateWithToolsAsync("s", "u", tools, (_, _) => Task.FromResult(new JsonObject()), CancellationToken.None);
+
+        var echoed = h.Requests[1].Body!["messages"]!.AsArray().Single(m => m!["role"]!.GetValue<string>() == "assistant")!.AsObject();
+        Assert.Equal(new[] { "content", "role", "tool_calls" }, echoed.Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal));
+        Assert.Equal("c1", echoed["tool_calls"]![0]!["id"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Tool_call_round_trip()
     {
         var h = new FakeHandler().Reply(HttpStatusCode.OK, ToolCall("c1", "f", "{\"x\":\"1\"}"))
@@ -247,6 +266,27 @@ public class OpenAiClientTests
         var local = Opts(("AI_BASE_URL", "http://host.docker.internal:11434/v1"), ("AI_MODEL", "m"));
         Assert.Equal("Ollama (chạy trên máy)", local.AiProviderName);
         Assert.True(local.AiRunsLocally);
+    }
+
+    [Theory] // Ollama chỉ "trên máy" khi cổng 11434 VÀ máy chủ là máy này / mạng nội bộ
+    [InlineData("http://localhost:11434/v1", true)]
+    [InlineData("http://127.0.0.1:11434/v1", true)]
+    [InlineData("http://[::1]:11434/v1", true)]
+    [InlineData("http://host.docker.internal:11434/v1", true)]
+    [InlineData("http://192.168.1.20:11434/v1", true)]
+    [InlineData("http://10.0.0.5:11434/v1", true)]
+    [InlineData("http://172.20.0.3:11434/v1", true)]
+    [InlineData("https://api.example.com:11434/v1", false)]
+    [InlineData("https://ai.example.com/v1?port=11434", false)]
+    [InlineData("https://11434.example.com/v1", false)]
+    [InlineData("http://8.8.8.8:11434/v1", false)]
+    [InlineData("http://172.32.0.1:11434/v1", false)]
+    [InlineData("http://localhost:8080/v1", false)]
+    public void Options_local_ai_needs_port_11434_and_local_host(string url, bool local)
+    {
+        var o = Opts(("AI_BASE_URL", url), ("AI_MODEL", "m"));
+        Assert.Equal(local, o.AiRunsLocally);
+        Assert.Equal(local, o.AiProviderName == "Ollama (chạy trên máy)");
     }
 
     [Fact]

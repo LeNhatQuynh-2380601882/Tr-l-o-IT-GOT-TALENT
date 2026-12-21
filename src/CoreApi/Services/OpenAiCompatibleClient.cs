@@ -26,7 +26,7 @@ public sealed class OpenAiCompatibleClient : IAiClient
     public bool IsEnabled => _options.AiCompatEnabled;
 
     // Ollama chạy model cục bộ nên chậm hơn nhà cung cấp mạng
-    private TimeSpan Timeout => TimeSpan.FromSeconds((_options.AiBaseUrl ?? "").Contains("11434") ? 90 : 25);
+    private TimeSpan Timeout => TimeSpan.FromSeconds(LocalAiUrl.IsLocal(_options.AiBaseUrl) ? 90 : 25);
 
     public async Task<JsonNode?> GenerateJsonAsync(string systemInstruction, string userPrompt, CancellationToken ct)
     {
@@ -95,7 +95,13 @@ public sealed class OpenAiCompatibleClient : IAiClient
                     return string.IsNullOrWhiteSpace(text) ? null : GeminiClient.StripFence(text);
                 }
 
-                messages.Add(message.DeepClone());
+                // Chỉ gửi lại role/content/tool_calls: trường riêng của nhà cung cấp (reasoning, refusal...) có thể bị từ chối
+                messages.Add(new JsonObject
+                {
+                    ["role"] = "assistant",
+                    ["content"] = message["content"]?.DeepClone(),
+                    ["tool_calls"] = calls.DeepClone(),
+                });
                 foreach (var call in calls)
                 {
                     var id = call?["id"]?.GetValue<string>() ?? "";
