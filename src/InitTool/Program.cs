@@ -163,8 +163,7 @@ public static class Program
 
         // Ma website trung (vd hai thu muc cung ten 'web') se de len khoa cua website khac: tu choi truoc khi ghi bat cu gi.
         var prefix = answers.SiteId + ":";
-        if ((env.Get("JWT_SITE_KEYS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Any(x => x.StartsWith(prefix, StringComparison.Ordinal)))
+        if (env.GetList("JWT_SITE_KEYS").Any(x => x.StartsWith(prefix, StringComparison.Ordinal)))
         {
             io.Warn($"Ma website '{answers.SiteId}' da duoc dung cho mot website khac trong .env cua repo AI. "
                     + "Neu day la ban cai cu cua chinh website nay hoac website da bo, chay go-cai-dat.bat cho website cu; "
@@ -187,8 +186,8 @@ public static class Program
         io.Info($"Da cai vao website: {manifest.Added.Count} file moi, {manifest.Modified.Count} file duoc sua. Ban sao luu nam trong {Installer.BackupDirName}/.");
 
         // Tu day website da bi sua: moi loi phai noi ro da cai gi va cach go.
-        var admin = new CoreAdminClient(http(), o.CoreUrl, mainKey, env.Get("JWT_ISSUER")?.Trim().NullIfEmpty() ?? TemplateRenderer.Issuer,
-            env.Get("JWT_AUDIENCE")?.Trim().NullIfEmpty() ?? TemplateRenderer.Audience);
+        var admin = new CoreAdminClient(http(), o.CoreUrl, mainKey, env.GetValue("JWT_ISSUER").NullIfEmpty() ?? TemplateRenderer.Issuer,
+            env.GetValue("JWT_AUDIENCE").NullIfEmpty() ?? TemplateRenderer.Audience);
         try
         {
             env.AddToList("ALLOWED_ORIGINS", answers.SiteOrigin);
@@ -263,8 +262,8 @@ public static class Program
         var mainKey = ReadMainKey(env, aiRepo, io);
         if (mainKey is null) return Failed;
 
-        var admin = new CoreAdminClient(http(), o.CoreUrl, mainKey, env.Get("JWT_ISSUER")?.Trim().NullIfEmpty() ?? TemplateRenderer.Issuer,
-            env.Get("JWT_AUDIENCE")?.Trim().NullIfEmpty() ?? TemplateRenderer.Audience);
+        var admin = new CoreAdminClient(http(), o.CoreUrl, mainKey, env.GetValue("JWT_ISSUER").NullIfEmpty() ?? TemplateRenderer.Issuer,
+            env.GetValue("JWT_AUDIENCE").NullIfEmpty() ?? TemplateRenderer.Audience);
         PrintAdminLink(io, admin, TimeSpan.FromHours(o.Hours));
         return Ok;
     }
@@ -290,7 +289,7 @@ public static class Program
     /// <summary>JWT_SIGNING_KEY (khoa chinh) tu .env cua repo AI; thieu/ngan/mau thi bao loi, khong bao gio in gia tri.</summary>
     private static string? ReadMainKey(EnvFile env, string aiRepo, IConsoleIO io)
     {
-        var key = Unquote(env.Get("JWT_SIGNING_KEY")?.Trim());
+        var key = env.GetValue("JWT_SIGNING_KEY");
         if (string.IsNullOrEmpty(key)
             || Encoding.UTF8.GetByteCount(key) < 32
             || key.StartsWith("change_this", StringComparison.OrdinalIgnoreCase))
@@ -301,10 +300,6 @@ public static class Program
         }
         return key;
     }
-
-    /// <summary>Bo mot cap nhay don/kep bao quanh (cach viet pho bien trong .env).</summary>
-    private static string? Unquote(string? v)
-        => v is { Length: >= 2 } && (v[0] == '"' || v[0] == '\'') && v[^1] == v[0] ? v[1..^1].Trim() : v;
 
     /// <summary>false = nguoi dung khong dong y tiep tuc. Khong phai repo git thi chi canh bao (van hoi tiep tuc).</summary>
     private static bool CheckGit(string siteDir, IConsoleIO io, ProcessRunner run)

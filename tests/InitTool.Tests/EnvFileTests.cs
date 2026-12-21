@@ -125,6 +125,81 @@ public class EnvFileTests : IDisposable
         Assert.Equal("Ollama (chạy trên máy)", s.ProviderName);
     }
 
+    // ---------- E4: gia tri bao trong nhay ----------
+
+    [Fact]
+    public void AddToList_on_quoted_value_unquotes_and_appends()
+    {
+        var path = Write("ALLOWED_ORIGINS=\"http://a, http://b\"\n");
+        var env = EnvFile.Load(path);
+
+        env.AddToList("ALLOWED_ORIGINS", "http://c");
+        env.AddToList("ALLOWED_ORIGINS", "http://a"); // da co (trong nhay) => khong them lan nua
+        env.Save();
+
+        Assert.Equal("ALLOWED_ORIGINS=http://a,http://b,http://c\n", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void RemoveFromList_and_prefix_on_quoted_values()
+    {
+        var path = Write("ALLOWED_ORIGINS=\"http://a,http://site\"\nJWT_SITE_KEYS='a:k1,is014:k2'\n");
+        var env = EnvFile.Load(path);
+
+        Assert.True(env.ListContains("ALLOWED_ORIGINS", "http://site"));
+        env.RemoveFromList("ALLOWED_ORIGINS", "http://site");
+        env.RemoveFromListByPrefix("JWT_SITE_KEYS", "is014:");
+        env.Save();
+
+        Assert.Equal("ALLOWED_ORIGINS=http://a\nJWT_SITE_KEYS=a:k1\n", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void GetValue_unquotes_single_or_double_quotes_only_when_matching()
+    {
+        var env = EnvFile.Load(Write("A=\"x\"\nB='y'\nC=\"z'\nD= w \n"));
+        Assert.Equal("x", env.GetValue("A"));
+        Assert.Equal("y", env.GetValue("B"));
+        Assert.Equal("\"z'", env.GetValue("C"));
+        Assert.Equal("w", env.GetValue("D"));
+        Assert.Null(env.GetValue("E"));
+    }
+
+    [Fact]
+    public void AiSettings_reads_quoted_values()
+    {
+        var s = AiSettings.FromEnv(EnvFile.Load(Write(
+            "AI_BASE_URL=\"https://api.groq.com/openai/v1\"\nAI_MODEL='llama-3.3'\nAI_API_KEY=\"k1\"\n")))!;
+        Assert.Equal("https://api.groq.com/openai/v1", s.BaseUrl);
+        Assert.Equal("llama-3.3", s.Model);
+        Assert.Equal("k1", s.ApiKey);
+        Assert.Equal("Groq", s.ProviderName);
+
+        var g = AiSettings.FromEnv(EnvFile.Load(Write("GEMINI_API_KEY=\"gk\"\nGEMINI_MODEL='gm'\n")))!;
+        Assert.Equal("gk", g.ApiKey);
+        Assert.Equal("gm", g.Model);
+    }
+
+    // ---------- E3: Ollama tren may chi khi cong 11434 VA may chu cuc bo ----------
+
+    [Theory]
+    [InlineData("http://localhost:11434/v1", true)]
+    [InlineData("http://127.0.0.1:11434/v1", true)]
+    [InlineData("http://[::1]:11434/v1", true)]
+    [InlineData("http://host.docker.internal:11434/v1", true)]
+    [InlineData("http://192.168.1.20:11434/v1", true)]
+    [InlineData("https://api.example.com:11434/v1", false)]
+    [InlineData("https://11434.example.com/v1", false)]
+    [InlineData("https://ai.example.com/v1?port=11434", false)]
+    [InlineData("http://8.8.8.8:11434/v1", false)]
+    [InlineData("http://localhost:8080/v1", false)]
+    public void AiSettings_local_only_with_port_11434_and_local_host(string url, bool local)
+    {
+        var s = AiSettings.FromEnv(EnvFile.Load(Write($"AI_BASE_URL={url}\nAI_MODEL=m\n")))!;
+        Assert.Equal(local, s.ProviderName == "Ollama (chạy trên máy)");
+        Assert.Equal(local, AiSettings.IsLocalUrl(url));
+    }
+
     [Theory]
     [InlineData("https://api.groq.com/openai/v1", "Groq")]
     [InlineData("https://openrouter.ai/api/v1", "OpenRouter")]

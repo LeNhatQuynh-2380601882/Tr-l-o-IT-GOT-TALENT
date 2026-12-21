@@ -53,6 +53,16 @@ public sealed class EnvFile
         return line is null ? null : line.Text[(line.Text.IndexOf('=') + 1)..];
     }
 
+    /// <summary>Gia tri da cat khoang trang va bo mot cap nhay don/kep bao quanh (KEY="..." / KEY='...'); null khi khong co khoa.</summary>
+    public string? GetValue(string key) => Unquote(Get(key)?.Trim());
+
+    /// <summary>Bo mot cap nhay don/kep bao quanh (cach viet pho bien trong .env).</summary>
+    public static string? Unquote(string? v)
+        => v is { Length: >= 2 } && (v[0] == '"' || v[0] == '\'') && v[^1] == v[0] ? v[1..^1].Trim() : v;
+
+    /// <summary>Cac phan tu cua danh sach (gia tri da bo nhay, tach dau phay, cat khoang trang).</summary>
+    public IReadOnlyList<string> GetList(string key) => ReadList(key);
+
     public void Set(string key, string value)
     {
         var line = Find(key);
@@ -108,7 +118,7 @@ public sealed class EnvFile
     }
 
     private List<string> ReadList(string key)
-        => (Get(key) ?? "")
+        => (GetValue(key) ?? "")
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToList();
 
