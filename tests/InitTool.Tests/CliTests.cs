@@ -14,6 +14,7 @@ public class CliTests : IDisposable
     private readonly string _aiRepo;
     private readonly List<(string Cwd, string[] Argv)> _docker = new();
     private int _dockerExit;
+    private Exception? _dockerThrows;
     private readonly List<string> _departmentPosts = new();
 
     public CliTests()
@@ -59,6 +60,7 @@ public class CliTests : IDisposable
     {
         if (argv[0] == "git") return SystemProcess.Run(cwd, argv);
         _docker.Add((cwd, argv.ToArray()));
+        if (_dockerThrows is not null) throw _dockerThrows;
         return (_dockerExit, _dockerExit == 0 ? "" : "docker: loi gia lap");
     }
 
@@ -280,5 +282,119 @@ public class CliTests : IDisposable
         var code = await Run(new ScriptedConsoleIO(), cmd.Length == 0 ? Array.Empty<string>() : new[] { cmd });
 
         Assert.Equal(2, code);
+    }
+
+    private const string OtherKey = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefghijkl"; // 48 ky tu cua website khac
+
+    [RuntimeFact("git")]
+    public async Task Cli_cai_refuses_when_site_id_already_registered_by_another_site()
+    {
+        WriteEnv("JWT_SIGNING_KEY=" + MainKey + "\r\nALLOWED_ORIGINS=http://localhost:5090\r\nJWT_SITE_KEYS=is014-helpdesk:" + OtherKey + "\r\n");
+        GitInit();
+        var envBefore = ReadEnv();
+        var io = Script();
+
+        var code = await Run(io, Cai());
+
+        Assert.Equal(2, code);
+        Assert.Equal(envBefore, ReadEnv());
+        Assert.Equal("", Git("status", "--porcelain").Trim());
+        Assert.Empty(_docker);
+        Assert.Contains(io.Warnings, w => w.Contains("is014-helpdesk") && w.Contains("go-cai-dat.bat") && w.Contains("--site-id"));
+        Assert.DoesNotContain(OtherKey, string.Join("\n", io.Output.Concat(io.Warnings)));
+    }
+
+    [RuntimeFact("git")]
+    public async Task Cli_cai_with_site_id_option_keeps_other_sites_key()
+    {
+        WriteEnv("JWT_SIGNING_KEY=" + MainKey + "\r\nALLOWED_ORIGINS=http://localhost:5090\r\nJWT_SITE_KEYS=is014-helpdesk:" + OtherKey + "\r\n");
+        GitInit();
+
+        var code = await Run(Script(), Cai("--site-id", "is014-b"));
+
+        Assert.Equal(0, code);
+        var items = EnvFile.Load(EnvPath).Get("JWT_SITE_KEYS")!.Split(',');
+        Assert.Contains("is014-helpdesk:" + OtherKey, items);
+        Assert.Single(items, x => x.StartsWith("is014-b:"));
+        Assert.Contains(Directory.EnumerateFiles(_site, "*", SearchOption.AllDirectories), f => File.ReadAllText(f).Contains("is014-b"));
+    }
+
+    [Theory]
+    [InlineData("Is014")]
+    [InlineData("a b")]
+    [InlineData("../x")]
+    [InlineData("")]
+    public async Task Cli_cai_invalid_site_id_exits_2(string id)
+    {
+        var envBefore = ReadEnv();
+
+        var code = await Run(Script(), Cai("--site-id", id));
+
+        Assert.Equal(2, code);
+        Assert.Equal(envBefore, ReadEnv());
+        Assert.False(Directory.Exists(Path.Combine(_site, ".tro-ly-ai-backup")));
+    }
+
+    [Fact]
+    public async Task Cli_cai_unexpected_exception_after_apply_still_lists_files_and_undo()
+    {
+        _dockerThrows = new ArgumentException("loi la sau khi cai");
+        var io = Script();
+
+        var code = await Run(io, Cai());
+
+        Assert.Equal(1, code);
+        Assert.True(Directory.Exists(Path.Combine(_site, ".tro-ly-ai-backup")));
+        Assert.Contains(io.Warnings, w => w.Contains("go-cai-dat.bat"));
+        Assert.Contains(io.Output.Concat(io.Warnings), l => l.Contains("api/ai-token.php"));
+        Assert.DoesNotContain(io.Warnings, w => w.Contains("Khong co thay doi nao"));
+        Assert.DoesNotContain(MainKey, string.Join("\n", io.Output.Concat(io.Warnings)));
+    }
+
+    [Fact]
+    public async Task Cli_cai_unknown_exception_type_after_apply_prints_type_name_only()
+    {
+        _dockerThrows = new FormatException("chua " + MainKey);
+        var io = Script();
+
+        Assert.Equal(1, await Run(io, Cai()));
+        var all = string.Join("\n", io.Output.Concat(io.Warnings));
+        Assert.Contains("FormatException", all);
+        Assert.DoesNotContain(MainKey, all);
+        Assert.Contains("go-cai-dat.bat", all);
+    }
+
+    [Theory]
+    [InlineData("\"")]
+    [InlineData("'")]
+    public async Task Cli_link_admin_accepts_quoted_main_key(string quote)
+    {
+        WriteEnv("JWT_SIGNING_KEY=" + quote + MainKey + quote + "\r\n");
+        var io = new ScriptedConsoleIO();
+
+        var code = await Run(io, "link-admin", "--ai-repo", _aiRepo, "--core-url", CoreUrl);
+
+        Assert.Equal(0, code);
+        var link = Assert.Single(io.Output, l => l.Contains("#token="));
+        var jwt = link[(link.IndexOf("#token=", StringComparison.Ordinal) + 7)..];
+        new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ValidateToken(jwt, new Microsoft.IdentityModel.Tokens.TokenValidationParameters
+        {
+            ValidIssuer = "web-chu", ValidAudience = "tro-ly-ai",
+            IssuerSigningKey = new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(MainKey)),
+        }, out _);
+    }
+
+    [Fact]
+    public async Task Cli_cai_without_ai_settings_prints_cai_ai_hint_and_skips_tier2()
+    {
+        var unknown = Path.Combine(_tmp, "unknown-site");
+        CopyDir(Path.Combine(AppContext.BaseDirectory, "fixtures", "unknown-go"), unknown);
+        var io = new ScriptedConsoleIO(true); // het kich ban: tang 3 se that bai, khong sao
+
+        await Run(io, "cai", unknown, "--ai-repo", _aiRepo, "--core-url", CoreUrl);
+
+        Assert.Contains(io.Output, l => l.Contains("cai-ai.bat"));
+        Assert.DoesNotContain(io.Output, l => l.Contains("Co the nho AI"));
+        Assert.Empty(_docker);
     }
 }

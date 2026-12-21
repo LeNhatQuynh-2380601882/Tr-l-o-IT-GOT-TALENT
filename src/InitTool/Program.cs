@@ -109,7 +109,7 @@ public static class Program
         catch (Exception e)
         {
             // khong in e.Message: loi la khong luong truoc, khong dam bao khong chua khoa
-            io.Warn($"Loi khong mong doi ({e.GetType().Name}). Khong co thay doi nao duoc ghi them.");
+            io.Warn($"Loi khong mong doi ({e.GetType().Name}). Kiem tra website bang 'git status'; neu da cai, go-cai-dat.bat se go sach.");
             return Failed;
         }
     }
@@ -159,6 +159,18 @@ public static class Program
         }
 
         var answers = Tier3Questions.Complete(detected, scan, io);
+        if (o.SiteId is not null) answers = answers with { SiteId = o.SiteId };
+
+        // Ma website trung (vd hai thu muc cung ten 'web') se de len khoa cua website khac: tu choi truoc khi ghi bat cu gi.
+        var prefix = answers.SiteId + ":";
+        if ((env.Get("JWT_SITE_KEYS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(x => x.StartsWith(prefix, StringComparison.Ordinal)))
+        {
+            io.Warn($"Ma website '{answers.SiteId}' da duoc dung cho mot website khac trong .env cua repo AI. "
+                    + "Neu day la ban cai cu cua chinh website nay hoac website da bo, chay go-cai-dat.bat cho website cu; "
+                    + "con khong, dat ten khac bang --site-id <ten-khac> (chu thuong, so, gach noi).");
+            return Cancelled;
+        }
         var cs = ChangePlanner.Plan(answers, scan, o.CoreUrl, profilesDir);
 
         DiffPrinter.Print(cs, io);
@@ -178,7 +190,6 @@ public static class Program
         try
         {
             env.AddToList("ALLOWED_ORIGINS", answers.SiteOrigin);
-            env.RemoveFromListByPrefix("JWT_SITE_KEYS", answers.SiteId + ":");
             env.AddToList("JWT_SITE_KEYS", answers.SiteId + ":" + cs.SiteKey);
             env.Save();
 
@@ -190,9 +201,11 @@ public static class Program
 
             await admin.EnsureDepartmentsAsync(answers.Departments, ct);
         }
-        catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException or HttpRequestException or OperationCanceledException)
+        catch (Exception e)
         {
-            io.Warn("Buoc noi voi loi that bai: " + e.Message);
+            // e.Message chi in cho loai loi da biet; loai la chi in ten loai (khong dam bao khong chua khoa)
+            var known = e is InvalidOperationException or IOException or UnauthorizedAccessException or HttpRequestException or ArgumentException;
+            io.Warn("Buoc noi voi loi that bai: " + (known ? e.Message : e is OperationCanceledException ? "da bi huy." : $"loi khong mong doi ({e.GetType().Name})."));
             io.Warn("Website DA duoc cai Tro ly AI (cac file sau da duoc tao/sua):");
             foreach (var f in manifest.Added) io.Warn("  moi:  " + f);
             foreach (var f in manifest.Modified) io.Warn("  sua:  " + f);
@@ -275,7 +288,7 @@ public static class Program
     /// <summary>JWT_SIGNING_KEY (khoa chinh) tu .env cua repo AI; thieu/ngan/mau thi bao loi, khong bao gio in gia tri.</summary>
     private static string? ReadMainKey(EnvFile env, string aiRepo, IConsoleIO io)
     {
-        var key = env.Get("JWT_SIGNING_KEY")?.Trim();
+        var key = Unquote(env.Get("JWT_SIGNING_KEY")?.Trim());
         if (string.IsNullOrEmpty(key)
             || Encoding.UTF8.GetByteCount(key) < 32
             || key.StartsWith("change_this", StringComparison.OrdinalIgnoreCase))
@@ -286,6 +299,10 @@ public static class Program
         }
         return key;
     }
+
+    /// <summary>Bo mot cap nhay don/kep bao quanh (cach viet pho bien trong .env).</summary>
+    private static string? Unquote(string? v)
+        => v is { Length: >= 2 } && (v[0] == '"' || v[0] == '\'') && v[^1] == v[0] ? v[1..^1].Trim() : v;
 
     /// <summary>false = nguoi dung khong dong y tiep tuc. Khong phai repo git thi chi canh bao (van hoi tiep tuc).</summary>
     private static bool CheckGit(string siteDir, IConsoleIO io, ProcessRunner run)
@@ -368,7 +385,7 @@ public static class Program
     {
         io.Warn(error);
         io.Info("Cach dung:");
-        io.Info("  init cai <thu-muc-website> --ai-repo <thu-muc-repo-AI> [--core-url http://localhost:5080]");
+        io.Info("  init cai <thu-muc-website> --ai-repo <thu-muc-repo-AI> [--core-url http://localhost:5080] [--site-id <ma>]");
         io.Info("  init go <thu-muc-website> --ai-repo <thu-muc-repo-AI>");
         io.Info("  init link-admin --ai-repo <thu-muc-repo-AI> [--hours 8] [--core-url http://localhost:5080]");
         return Cancelled;
@@ -376,22 +393,29 @@ public static class Program
 
     private static string? NullIfEmpty(this string? s) => string.IsNullOrEmpty(s) ? null : s;
 
-    private sealed record Options(string Command, string? SiteDir, string? AiRepo, string CoreUrl, int Hours, string? Error)
+    private static readonly Regex SiteIdRx = new("^[a-z0-9-]+$", RegexOptions.CultureInvariant);
+
+    private sealed record Options(string Command, string? SiteDir, string? AiRepo, string CoreUrl, int Hours, string? SiteId, string? Error)
     {
         public static Options Parse(string[] args)
         {
             var command = args.Length > 0 ? args[0] : "";
-            string? site = null, repo = null;
+            string? site = null, repo = null, siteId = null;
             var core = DefaultCoreUrl;
             var hours = 8;
             for (var i = 1; i < args.Length; i++)
             {
                 switch (args[i])
                 {
-                    case "--ai-repo" or "--core-url" or "--hours":
+                    case "--ai-repo" or "--core-url" or "--hours" or "--site-id":
                         if (i + 1 >= args.Length) return Bad(command, $"Thieu gia tri sau {args[i]}.");
                         var v = args[++i];
                         if (args[i - 1] == "--ai-repo") repo = v;
+                        else if (args[i - 1] == "--site-id")
+                        {
+                            if (!SiteIdRx.IsMatch(v)) return Bad(command, "--site-id chi gom chu thuong khong dau, so va gach noi (vi du is014-b).");
+                            siteId = v;
+                        }
                         else if (args[i - 1] == "--core-url") core = v;
                         else if (!int.TryParse(v, out hours)) return Bad(command, "--hours phai la so nguyen.");
                         break;
@@ -405,9 +429,9 @@ public static class Program
             }
             if (!Uri.TryCreate(core, UriKind.Absolute, out var u) || (u.Scheme != Uri.UriSchemeHttp && u.Scheme != Uri.UriSchemeHttps))
                 return Bad(command, "--core-url phai la dia chi http(s) day du.");
-            return new Options(command, site, repo, core.TrimEnd('/'), hours, null);
+            return new Options(command, site, repo, core.TrimEnd('/'), hours, siteId, null);
         }
 
-        private static Options Bad(string command, string error) => new(command, null, null, DefaultCoreUrl, 8, error);
+        private static Options Bad(string command, string error) => new(command, null, null, DefaultCoreUrl, 8, null, error);
     }
 }
