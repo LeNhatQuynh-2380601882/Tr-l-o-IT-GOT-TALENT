@@ -215,7 +215,7 @@ public class TemplateRuntimeTests
         var root = NewProject();
         var d = Detection(template, withRoleDept);
         var cs = PlanOf(root, Answers(d, perUser, roleMap, deptMap));
-        Apply(root, cs);
+        PlanTestData.Apply(root, cs);
         return (root, cs);
     }
 }
