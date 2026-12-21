@@ -43,6 +43,10 @@ public static class TemplateRenderer
         if (string.IsNullOrWhiteSpace(d.UserIdExpr))
             throw new InvalidOperationException("Thieu bieu thuc lay ma nguoi dung.");
 
+        foreach (var m in a.RoleMap.Values)
+            if (m.AiRole is not ("guest" or "staff" or "manager"))
+                throw new InvalidOperationException("Vai tro tro ly AI khong hop le (chi guest, staff, manager).");
+
         var nullLiteral = lang switch { "python" => "None", _ => "null" };
         var perUser = a.DepartmentPerUser && d.DepartmentExpr is not null;
 

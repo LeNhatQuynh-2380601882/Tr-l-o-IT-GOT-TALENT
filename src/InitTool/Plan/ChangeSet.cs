@@ -1,7 +1,15 @@
 namespace InitTool.Plan;
 
 /// <summary>Mot file se duoc tao (OldContent = null) hoac sua. AiWritten: noi dung co gia tri do AI de xuat.</summary>
-public sealed record FileChange(string RelPath, string? OldContent, string NewContent, bool AiWritten);
+public sealed record FileChange(string RelPath, string? OldContent, string NewContent, bool AiWritten)
+{
+    // ToString sinh tu dong se in ca NewContent (co the chua khoa): chi in ten, co AI va do dai.
+    private bool PrintMembers(System.Text.StringBuilder sb)
+    {
+        sb.Append($"RelPath = {RelPath}, AiWritten = {AiWritten}, NewLength = {NewContent.Length}");
+        return true;
+    }
+}
 
 /// <summary>
 /// Ket qua lap thay doi, chua ghi gi xuong dia. SiteKey la khoa ky rieng cua website (chi nam trong file khoa).
@@ -10,4 +18,11 @@ public sealed record FileChange(string RelPath, string? OldContent, string NewCo
 public sealed record ChangeSet(IReadOnlyList<FileChange> Files, IReadOnlyList<string> GitignoreLines, string SiteKey)
 {
     public IReadOnlyList<string> ManualNotes { get; init; } = Array.Empty<string>();
+
+    // ToString sinh tu dong se in SiteKey: che khoa, chi in so luong.
+    private bool PrintMembers(System.Text.StringBuilder sb)
+    {
+        sb.Append($"Files = {Files.Count}, GitignoreLines = {GitignoreLines.Count}, SiteKey = ****, ManualNotes = {ManualNotes.Count}");
+        return true;
+    }
 }

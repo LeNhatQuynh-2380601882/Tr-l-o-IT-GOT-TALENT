@@ -160,7 +160,7 @@ public class PlannerTests
         Assert.Equal("const express = require('express');\nconst app = express();\napp.use('/api/ai-token', require('./routes/ai-token'));\nconst other = express();\napp.listen(1);\n", app.NewContent);
         Assert.NotNull(app.OldContent);
         Assert.False(app.AiWritten);
-        Assert.Empty(cs.ManualNotes);
+        Assert.DoesNotContain(cs.ManualNotes, n => n.Contains("dang ky"));
     }
 
     [Fact]
@@ -187,7 +187,7 @@ public class PlannerTests
         var root = NewProject(Layout, ("app.js", "const app = express();\n"));
         var cs = PlanOf(root, Answers(Detection("node")));
         Assert.DoesNotContain(cs.Files, f => f.RelPath == "app.js");
-        var note = Assert.Single(cs.ManualNotes);
+        var note = Assert.Single(cs.ManualNotes, n => n.Contains("dang ky"));
         Assert.Contains("routes/ai-token.js", note);
         Assert.Contains("/api/ai-token", note);
     }
@@ -199,7 +199,7 @@ public class PlannerTests
         var reg = new Registration("app.js", @"^zzz$", "app.use(x);");
         var cs = PlanOf(root, Answers(Detection("node", registration: reg)));
         Assert.DoesNotContain(cs.Files, f => f.RelPath == "app.js");
-        Assert.Single(cs.ManualNotes);
+        Assert.Single(cs.ManualNotes, n => n.Contains("dong khop"));
     }
 
     [Fact]

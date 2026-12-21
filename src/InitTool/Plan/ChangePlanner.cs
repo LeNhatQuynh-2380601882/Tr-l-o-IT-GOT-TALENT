@@ -35,6 +35,8 @@ public static class ChangePlanner
 
         var endpointRel = NormalizeRel(d.EndpointPath, "duong dan file endpoint");
         var keyFileRel = KeyFileFor(d.Language);
+        if (endpointRel.Equals(keyFileRel, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"File endpoint trung ten file khoa '{keyFileRel}'.");
         RefuseExisting(root, endpointRel, "file endpoint");
         RefuseExisting(root, keyFileRel, "file khoa");
 
@@ -89,6 +91,11 @@ public static class ChangePlanner
         }
         else if (d.Language != "csharp" && d.Language != "php")
             notes.Add("Chua co dong dang ky route tu dong. " + ManualRegistration(d));
+
+        if (d.Language is "node" or "python")
+            notes.Add("Giu file khoa (.env.tro-ly-ai) ngoai thu muc web tinh; khong cho may chu web phuc vu file nay.");
+        else if (d.Language == "php")
+            notes.Add("Neu website dung front controller (moi request qua index.php), hay goi truc tiep file endpoint hoac them route.");
 
         foreach (var (rel, (oldText, newText, ai)) in edits)
             files.Add(new FileChange(rel, oldText, newText, ai));

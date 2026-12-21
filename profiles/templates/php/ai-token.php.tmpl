@@ -59,7 +59,7 @@ function tla_sign_ai_token(string $sub, string $siteRole, ?string $siteDept): ?s
     $payload['nbf'] = $now;
     $payload['exp'] = $now + 600;
 
-    $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
+    $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
     $head = tla_b64url(json_encode(['alg' => 'HS256', 'typ' => 'JWT', 'kid' => TLA_SITE_ID], $flags));
     $body = tla_b64url(json_encode($payload, $flags));
     $sig = tla_b64url(hash_hmac('sha256', $head . '.' . $body, $key, true));
@@ -74,8 +74,8 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
 
-    $token = null;
     try {
+        $token = null;
         $userId = {{USER_ID_EXPR}} ?? null;
         $role = {{ROLE_EXPR}} ?? '';
         $dept = {{DEPT_EXPR}} ?? null;
@@ -86,8 +86,8 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
                 is_scalar($dept) ? (string)$dept : null
             );
         }
+        echo json_encode(['token' => $token], JSON_THROW_ON_ERROR);
     } catch (Throwable $e) {
-        $token = null; // chua dang nhap hoac loi: widget chay o che do Khach
+        echo '{"token":null}'; // chua dang nhap hoac loi: widget chay o che do Khach
     }
-    echo json_encode(['token' => $token]);
 }

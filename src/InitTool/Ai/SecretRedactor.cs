@@ -53,6 +53,7 @@ public static class SecretRedactor
         if (name.StartsWith(".env", StringComparison.OrdinalIgnoreCase)
             || name.EndsWith(".env", StringComparison.OrdinalIgnoreCase)) return true;
         if (ForbiddenNames.Contains(name)) return true;
+        if (name.Equals("ai-tro-ly.config.php", StringComparison.OrdinalIgnoreCase)) return true; // file khoa cua init
         if (name.EndsWith(".npmrc", StringComparison.OrdinalIgnoreCase)) return true;
         if (name.StartsWith("id_rsa", StringComparison.OrdinalIgnoreCase)
             || name.StartsWith("id_dsa", StringComparison.OrdinalIgnoreCase)
