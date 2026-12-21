@@ -16,6 +16,9 @@ public static class SiteKeyPolicy
 {
     public const int MinKeyBytes = 32;
 
+    /// <summary>Claim lõi tự gắn (sau khi kiểm chữ ký) cho token ký bằng khóa website: giá trị = mã website.</summary>
+    public const string SiteClaim = "tro_ly_ai_site";
+
     /// <summary>Phân tích JWT_SITE_KEYS. Ném InvalidOperationException khi sai định dạng, mã rỗng/trùng hoặc khóa &lt; 32 byte.</summary>
     public static IReadOnlyDictionary<string, string> Parse(string? raw)
     {
@@ -51,16 +54,11 @@ public static class SiteKeyPolicy
 
     /// <summary>
     /// Token ký bằng khóa website (có kid) mà mang role=admin => bỏ claim role để thành Khách.
-    /// Không thêm claim tự đặt tên nào (website có thể giả mạo payload).
+    /// Không dựa vào claim do payload tự đặt (website có thể giả mạo payload).
     /// </summary>
     public static void DemoteSiteAdmin(TokenValidatedContext ctx)
     {
-        var kid = ctx.SecurityToken switch
-        {
-            JsonWebToken jwt => jwt.Kid,
-            JwtSecurityToken old => old.Header.Kid,
-            _ => null,
-        };
+        var kid = KidOf(ctx);
         if (string.IsNullOrEmpty(kid) || ctx.Principal is null) return;
 
         // ClaimsIdentity.FindFirst("role") không phân biệt hoa thường => "ROLE"/"Role" cũng là claim role
@@ -72,6 +70,41 @@ public static class SiteKeyPolicy
 
         var identities = ctx.Principal.Identities.Select(id => new ClaimsIdentity(
             id.Claims.Where(c => !IsRoleClaim(c)), id.AuthenticationType, id.NameClaimType, id.RoleClaimType));
+        ctx.Principal = new ClaimsPrincipal(identities);
+    }
+
+    private static string? KidOf(TokenValidatedContext ctx) => ctx.SecurityToken switch
+    {
+        JsonWebToken jwt => jwt.Kid,
+        JwtSecurityToken old => old.Header.Kid,
+        _ => null,
+    };
+
+    // FindFirst("sub") không phân biệt hoa thường => "SUB"/"Sub" cũng là mã người dùng
+    private static bool IsUserIdClaim(Claim c) =>
+        string.Equals(c.Type, "sub", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(c.Type, ClaimTypes.NameIdentifier, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Định danh theo website. sub của website chỉ có nghĩa trong website đó (1, 2, 3... trùng giữa các website
+    /// và với web demo), nên với token có kid: mọi claim mã người dùng đổi thành "{kid}:{sub}" và gắn claim
+    /// <see cref="SiteClaim"/> = kid. Claim <see cref="SiteClaim"/> do payload tự đặt luôn bị bỏ (kể cả token khóa chính).
+    /// </summary>
+    public static void ApplySiteIdentity(TokenValidatedContext ctx)
+    {
+        if (ctx.Principal is null) return;
+        var kid = KidOf(ctx);
+        var hasKid = !string.IsNullOrEmpty(kid);
+
+        var identities = ctx.Principal.Identities.Select(id =>
+        {
+            var claims = id.Claims
+                .Where(c => !string.Equals(c.Type, SiteClaim, StringComparison.OrdinalIgnoreCase))
+                .Select(c => hasKid && IsUserIdClaim(c) ? new Claim(c.Type, $"{kid}:{c.Value}", c.ValueType, c.Issuer) : c)
+                .ToList();
+            return new ClaimsIdentity(claims, id.AuthenticationType, id.NameClaimType, id.RoleClaimType);
+        }).ToList();
+        if (hasKid && identities.Count > 0) identities[0].AddClaim(new Claim(SiteClaim, kid!));
         ctx.Principal = new ClaimsPrincipal(identities);
     }
 }

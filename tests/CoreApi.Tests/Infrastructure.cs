@@ -234,10 +234,11 @@ public sealed class TestApp : WebApplicationFactory<Program>
     // ===== Token như web chủ ký =====
     public static string Token(string sub, string role, string? dept, string key = SigningKey,
         string issuer = "web-chu", string audience = "tro-ly-ai", DateTime? expires = null,
-        string? kid = null)
+        string? kid = null, Dictionary<string, string>? extra = null)
     {
         var claims = new List<Claim> { new("sub", sub), new("role", role) };
         if (dept is not null) claims.Add(new Claim("department_code", dept));
+        if (extra is not null) claims.AddRange(extra.Select(e => new Claim(e.Key, e.Value)));
         var creds = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256);
         var exp = expires ?? DateTime.UtcNow.AddHours(1);
         var jwt = new JwtSecurityToken(issuer, audience, claims, notBefore: exp.AddHours(-2), expires: exp, signingCredentials: creds);

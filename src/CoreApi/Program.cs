@@ -37,7 +37,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         // Khóa website không bao giờ cấp được admin: role=admin từ token có kid => Khách
         o.Events = new JwtBearerEvents
         {
-            OnTokenValidated = ctx => { SiteKeyPolicy.DemoteSiteAdmin(ctx); return Task.CompletedTask; }
+            OnTokenValidated = ctx =>
+            {
+                SiteKeyPolicy.DemoteSiteAdmin(ctx);
+                // sub của website trùng nhau giữa các website => "{kid}:{sub}" + đánh dấu website
+                SiteKeyPolicy.ApplySiteIdentity(ctx);
+                return Task.CompletedTask;
+            }
         };
     });
 builder.Services.AddAuthorization();
