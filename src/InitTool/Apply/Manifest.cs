@@ -22,6 +22,9 @@ public sealed record Manifest(
     /// <summary>SHA-256 (hex) noi dung ma init da ghi cho tung file Modified; go cai dat dung de biet nguoi dung co sua tiep khong.</summary>
     public IReadOnlyDictionary<string, string> ModifiedHashes { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>SHA-256 (hex) noi dung tung file Added luc init ghi; go cai dat hoi lai neu nguoi dung da sua.</summary>
+    public IReadOnlyDictionary<string, string> AddedHashes { get; init; } = new Dictionary<string, string>();
+
     /// <summary>SHA-256 cua .gitignore sau khi init ghi; null neu init khong dong den .gitignore.</summary>
     public string? GitignoreHash { get; init; }
 
@@ -36,5 +39,11 @@ public sealed record Manifest(
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
     public static Manifest FromJson(string json)
-        => JsonSerializer.Deserialize<Manifest>(json, Json) ?? throw new JsonException("manifest rong");
+    {
+        var m = JsonSerializer.Deserialize<Manifest>(json, Json) ?? throw new JsonException("manifest rong");
+        if (string.IsNullOrWhiteSpace(m.SiteId) || string.IsNullOrWhiteSpace(m.Origin) || m.Modified is null || m.Added is null
+            || m.GitignoreAdded is null || m.AddedDirs is null || m.ModifiedHashes is null || m.AddedHashes is null)
+            throw new JsonException("thieu truong bat buoc (siteId, origin, modified, added, gitignoreAdded)");
+        return m;
+    }
 }

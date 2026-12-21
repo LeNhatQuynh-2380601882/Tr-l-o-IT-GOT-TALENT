@@ -47,9 +47,6 @@ public static class Installer
         {
             var rel = NormalizeRel(f.RelPath);
             if (!seen.Add(rel)) throw new InvalidOperationException($"Duong dan '{rel}' xuat hien hai lan trong thay doi.");
-            var top = rel.Split('/')[0];
-            if (top.Equals(".git", StringComparison.OrdinalIgnoreCase) || top.Equals(BackupDirName, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException($"Khong ghi vao '{rel}': thu muc nay do he thong quan ly.");
             var full = ResolveSafe(rootFull, rel);
 
             if (f.OldContent is null)
@@ -74,23 +71,24 @@ public static class Installer
         }
 
         var giPath = ResolveSafe(rootFull, GitignoreName);
-        var backupRoot = ResolveSafe(rootFull, BackupDirName);
+        var backupRoot = ResolveSafe(rootFull, BackupDirName, allowReserved: true);
         var giOriginal = File.Exists(giPath) ? File.ReadAllBytes(giPath) : null;
 
         var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var backupDir = Path.Combine(backupRoot, stamp);
         var undo = new List<Action>();
+        Action? dropBackup = null; // chay sau cung, chi khi moi buoc khoi phuc khac thanh cong
         var addedDirs = new List<string>();
         try
         {
             // 2. Sao luu ban goc (chi file da co; file khoa/endpoint la file moi nen khong bao gio vao day).
             var backupRootExisted = Directory.Exists(backupRoot);
             Directory.CreateDirectory(backupDir);
-            undo.Add(() =>
+            dropBackup = () =>
             {
                 Directory.Delete(backupDir, true);
                 if (!backupRootExisted && !Directory.EnumerateFileSystemEntries(backupRoot).Any()) Directory.Delete(backupRoot);
-            });
+            };
             foreach (var it in items.Where(i => i.Original is not null))
             {
                 var copy = Path.Combine(backupDir, FilesDirName, it.Rel);
@@ -101,10 +99,12 @@ public static class Installer
 
             // 3. Ghi file.
             var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+            var addedHashes = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var it in items)
             {
                 if (it.Original is null)
                 {
+                    addedHashes[it.Rel] = Hash(it.Content);
                     EnsureParentDirs(rootFull, it.Rel, undo, addedDirs);
                     using var fs = new FileStream(it.Full, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                     undo.Add(() => File.Delete(it.Full));
@@ -130,8 +130,8 @@ public static class Installer
             if (giContent is not null)
             {
                 gitignoreAdded.AddRange(added);
+                undo.Add(() => { if (giOriginal is null) { if (File.Exists(giPath)) File.Delete(giPath); } else File.WriteAllBytes(giPath, giOriginal); });
                 File.WriteAllBytes(giPath, giContent);
-                undo.Add(() => { if (giOriginal is null) File.Delete(giPath); else File.WriteAllBytes(giPath, giOriginal); });
                 giHash = Hash(giContent);
             }
 
@@ -143,6 +143,7 @@ public static class Installer
             {
                 AddedDirs = addedDirs,
                 ModifiedHashes = hashes,
+                AddedHashes = addedHashes,
                 GitignoreHash = giHash,
             };
             File.WriteAllText(Path.Combine(backupDir, ManifestName), manifest.ToJson(), Utf8NoBom);
@@ -151,9 +152,13 @@ public static class Installer
         catch (Exception ex)
         {
             var problems = RunUndo(undo);
+            if (problems.Count == 0 && dropBackup is not null)
+            {
+                try { dropBackup(); } catch (Exception e) { problems.Add(e.Message); }
+            }
             if (problems.Count == 0) throw;
             throw new InvalidOperationException(
-                $"Ghi that bai ({ex.Message}) va khong khoi phuc het duoc: {string.Join("; ", problems)}. Ban goc nam o '{backupDir}'.", ex);
+                $"Ghi that bai ({ex.Message}) va khong khoi phuc het duoc: {string.Join("; ", problems)}. Ban goc van con o '{backupDir}'.", ex);
         }
     }
 
@@ -162,19 +167,22 @@ public static class Installer
     internal static string RootFull(string root)
         => Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-    internal static string NormalizeRel(string raw)
+    internal static string NormalizeRel(string raw, bool allowReserved = false)
     {
         var rel = (raw ?? "").Trim().Replace('\\', '/');
         if (rel.Length == 0 || rel.StartsWith('/') || rel.Contains(':') || Path.IsPathRooted(rel) || rel.Any(char.IsControl)
             || rel.Split('/').Any(s => s.Length == 0 || s == "." || s == ".."))
             throw new InvalidOperationException($"Duong dan '{raw}' khong hop le (phai la duong dan tuong doi nam trong thu muc website).");
+        var top = rel.Split('/')[0];
+        if (!allowReserved && (top.Equals(".git", StringComparison.OrdinalIgnoreCase) || top.Equals(BackupDirName, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"Khong dung den '{rel}': thu muc nay do he thong quan ly.");
         return rel;
     }
 
     /// <summary>Duong dan day du, bao dam nam trong root va khong di qua symlink/junction nao.</summary>
-    internal static string ResolveSafe(string rootFull, string rel)
+    internal static string ResolveSafe(string rootFull, string rel, bool allowReserved = false)
     {
-        rel = NormalizeRel(rel);
+        rel = NormalizeRel(rel, allowReserved);
         var full = Path.GetFullPath(Path.Combine(rootFull, rel));
         if (!full.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"Duong dan '{rel}' nam ngoai thu muc website.");

@@ -415,6 +415,116 @@ public sealed class InstallerTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(root.FullName, ".tro-ly-ai-backup")));
     }
 
+    // ---------- vong sua 1 ----------
+
+    [Fact]
+    public void Failed_rollback_keeps_backup_and_message_names_it()
+    {
+        var root = Project(gitignore: "bin/\n");
+        var cs = Plan(root);
+        var gi = Path.Combine(root.FullName, ".gitignore");
+        // .gitignore doc duoc nhung khong ghi duoc: ghi that bai, va khoi phuc .gitignore cung that bai.
+        using var hold = new FileStream(gi, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Installer.Apply(root.FullName, cs, SiteId, Origin));
+
+        var backupRoot = Path.Combine(root.FullName, ".tro-ly-ai-backup");
+        Assert.True(Directory.Exists(backupRoot));
+        var stampDir = Directory.GetDirectories(backupRoot).Single();
+        Assert.Contains(stampDir, ex.Message);
+        Assert.True(File.Exists(Path.Combine(stampDir, "gitignore.orig")));
+    }
+
+    [Fact]
+    public void Uninstall_asks_before_deleting_added_file_changed_after_install()
+    {
+        var root = Project();
+        Installer.Apply(root.FullName, Plan(root), SiteId, Origin);
+        var endpoint = Path.Combine(root.FullName, "api", "ai-token.php");
+        File.AppendAllText(endpoint, "// nguoi dung sua\n");
+
+        var io = new SequencedConsoleIO(true, false);
+        Assert.True(Uninstaller.Run(root.FullName, NewEnv(root.Parent!), io));
+        Assert.True(File.Exists(endpoint));
+        Assert.Contains(io.Warnings, w => w.Contains("ai-token.php"));
+        Assert.False(File.Exists(Path.Combine(root.FullName, "ai-tro-ly.config.php")));
+    }
+
+    [Fact]
+    public void Uninstall_deletes_edited_added_file_when_user_confirms()
+    {
+        var root = Project();
+        Installer.Apply(root.FullName, Plan(root), SiteId, Origin);
+        var endpoint = Path.Combine(root.FullName, "api", "ai-token.php");
+        File.AppendAllText(endpoint, "// nguoi dung sua\n");
+
+        Assert.True(Uninstaller.Run(root.FullName, NewEnv(root.Parent!), new SequencedConsoleIO(true, true)));
+        Assert.False(File.Exists(endpoint));
+        Assert.False(Directory.Exists(Path.Combine(root.FullName, "api")));
+    }
+
+    [Fact]
+    public void Tampered_manifest_listing_git_config_is_refused_at_uninstall()
+    {
+        var root = Project();
+        Installer.Apply(root.FullName, Plan(root), SiteId, Origin);
+        Directory.CreateDirectory(Path.Combine(root.FullName, ".git"));
+        var gitConfig = Path.Combine(root.FullName, ".git", "config");
+        File.WriteAllText(gitConfig, "[core]");
+        var manifest = Path.Combine(Installer.FindExistingBackup(root.FullName)!, "manifest.json");
+        File.WriteAllText(manifest, File.ReadAllText(manifest).Replace("api/ai-token.php", ".git/config"));
+        var layoutAfter = File.ReadAllBytes(Path.Combine(root.FullName, "layout.html"));
+        var io = new ScriptedConsoleIO(true);
+
+        Assert.False(Uninstaller.Run(root.FullName, NewEnv(root.Parent!), io));
+
+        Assert.Equal("[core]", File.ReadAllText(gitConfig));
+        Assert.Equal(layoutAfter, File.ReadAllBytes(Path.Combine(root.FullName, "layout.html")));
+        Assert.NotEmpty(io.Warnings);
+    }
+
+    [Fact]
+    public void Uninstall_can_be_rerun_after_partial_failure()
+    {
+        var root = Project();
+        var original = File.ReadAllBytes(Path.Combine(root.FullName, "layout.html"));
+        Installer.Apply(root.FullName, Plan(root), SiteId, "http://site");
+        var envPath = Path.Combine(root.Parent!.FullName, ".env");
+        var envText = "ALLOWED_ORIGINS=http://localhost:5090,http://site\nJWT_SITE_KEYS=a:k1,is014:k2\n";
+        var keyFile = Path.Combine(root.FullName, "ai-tro-ly.config.php");
+
+        var io1 = new ScriptedConsoleIO(true);
+        using (new FileStream(keyFile, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.False(Uninstaller.Run(root.FullName, NewEnv(root.Parent!, envText), io1));
+        Assert.NotEmpty(io1.Warnings);
+        Assert.Equal(envText, File.ReadAllText(envPath)); // loi giua chung: chua don .env
+        Assert.NotNull(Installer.FindExistingBackup(root.FullName)); // con manifest de chay lai
+
+        var io2 = new ScriptedConsoleIO(true);
+        Assert.True(Uninstaller.Run(root.FullName, EnvFile.Load(envPath), io2));
+
+        Assert.Empty(io2.Warnings); // layout da khoi phuc o lan 1: khong canh bao
+        Assert.Equal(original, File.ReadAllBytes(Path.Combine(root.FullName, "layout.html")));
+        Assert.False(File.Exists(keyFile));
+        Assert.False(Directory.Exists(Path.Combine(root.FullName, ".tro-ly-ai-backup")));
+        Assert.Equal("ALLOWED_ORIGINS=http://localhost:5090\nJWT_SITE_KEYS=a:k1\n", File.ReadAllText(envPath));
+    }
+
+    [Fact]
+    public void Manifest_missing_lists_is_treated_as_invalid_not_a_crash()
+    {
+        var root = Project();
+        Installer.Apply(root.FullName, Plan(root), SiteId, Origin);
+        var manifest = Path.Combine(Installer.FindExistingBackup(root.FullName)!, "manifest.json");
+        File.WriteAllText(manifest, "{\"siteId\":\"is014\",\"origin\":\"http://x\",\"createdUtc\":\"20260101-000000\"}");
+        var io = new ScriptedConsoleIO(true);
+
+        Assert.False(Uninstaller.Run(root.FullName, NewEnv(root.Parent!), io));
+
+        Assert.Contains(io.Warnings, w => w.Contains("Manifest"));
+        Assert.Equal(0, io.ConfirmCalls);
+    }
+
     /// <summary>Tra loi CO/khong theo thu tu tung lan hoi; het kich ban thi khong.</summary>
     private sealed class SequencedConsoleIO(params bool[] confirms) : IConsoleIO
     {

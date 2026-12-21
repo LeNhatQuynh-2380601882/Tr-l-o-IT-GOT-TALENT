@@ -49,45 +49,91 @@ public static class Uninstaller
             return false;
         }
 
-        var skipped = new List<string>();
+        var skipped = new List<string>(); // nguoi dung khong dong y ghi de / thieu ban sao luu
+        var failed = new List<string>();  // loi IO: de ban chay lai sau khi xu ly
         foreach (var rel in m.Modified)
         {
-            var full = Installer.ResolveSafe(rootFull, rel);
-            var copy = Path.Combine(backupDir, Installer.FilesDirName, rel);
-            if (!File.Exists(copy))
+            try
             {
-                io.Warn($"Thieu ban sao luu cua '{rel}'; bo qua file nay.");
-                skipped.Add(rel);
-                continue;
+                var full = Installer.ResolveSafe(rootFull, rel);
+                var copy = Path.Combine(backupDir, Installer.FilesDirName, rel);
+                if (!File.Exists(copy))
+                {
+                    io.Warn($"Thieu ban sao luu cua '{rel}'; bo qua file nay.");
+                    skipped.Add(rel);
+                    continue;
+                }
+                var backupBytes = File.ReadAllBytes(copy);
+                if (File.Exists(full))
+                {
+                    var currentBytes = File.ReadAllBytes(full);
+                    if (currentBytes.AsSpan().SequenceEqual(backupBytes)) continue; // da khoi phuc o lan chay truoc
+                    var expected = m.ModifiedHashes.TryGetValue(rel, out var h) ? h : null;
+                    if (expected is null || Installer.Hash(currentBytes) != expected)
+                    {
+                        io.Warn($"File '{rel}' da duoc sua sau khi cai dat.");
+                        if (!io.ConfirmCo($"Ghi de '{rel}' bang ban goc (mat nhung thay doi sau khi cai)? Go CO de ghi de"))
+                        {
+                            skipped.Add(rel);
+                            continue;
+                        }
+                    }
+                }
+                File.WriteAllBytes(full, backupBytes);
             }
-            if (File.Exists(full))
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                var expected = m.ModifiedHashes.TryGetValue(rel, out var h) ? h : null;
+                io.Warn($"Khong khoi phuc duoc '{rel}': {e.Message}");
+                failed.Add(rel);
+            }
+        }
+
+        foreach (var rel in m.Added)
+        {
+            try
+            {
+                var full = Installer.ResolveSafe(rootFull, rel);
+                if (!File.Exists(full)) continue;
+                var expected = m.AddedHashes.TryGetValue(rel, out var h) ? h : null;
                 if (expected is null || Installer.Hash(File.ReadAllBytes(full)) != expected)
                 {
-                    io.Warn($"File '{rel}' da duoc sua sau khi cai dat.");
-                    if (!io.ConfirmCo($"Ghi de '{rel}' bang ban goc (mat nhung thay doi sau khi cai)? Go CO de ghi de"))
+                    io.Warn($"File '{rel}' do init them vao nhung da duoc sua sau khi cai dat.");
+                    if (!io.ConfirmCo($"Xoa '{rel}' (mat nhung thay doi cua ban)? Go CO de xoa"))
                     {
                         skipped.Add(rel);
                         continue;
                     }
                 }
+                File.Delete(full);
             }
-            File.Copy(copy, full, true);
-        }
-
-        foreach (var rel in m.Added)
-        {
-            var full = Installer.ResolveSafe(rootFull, rel);
-            if (File.Exists(full)) File.Delete(full);
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                io.Warn($"Khong xoa duoc '{rel}': {e.Message}");
+                failed.Add(rel);
+            }
         }
         foreach (var rel in m.AddedDirs.Reverse())
         {
-            var dir = Installer.ResolveSafe(rootFull, rel);
-            if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+            try
+            {
+                var dir = Installer.ResolveSafe(rootFull, rel);
+                if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* thu muc con dung: de lai */ }
         }
 
-        RestoreGitignore(m, backupDir, giPath, io);
+        try { RestoreGitignore(m, backupDir, giPath, io); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            io.Warn($"Khong khoi phuc duoc .gitignore: {e.Message}");
+            failed.Add(Installer.GitignoreName);
+        }
+
+        if (failed.Count > 0)
+        {
+            io.Warn($"Go chua xong ({failed.Count} loi: {string.Join(", ", failed)}). Hay xu ly roi chay lai go cai dat; manifest va ban sao luu van con o '{backupDir}'.");
+            return false;
+        }
 
         aiEnv.RemoveFromList("ALLOWED_ORIGINS", m.Origin);
         aiEnv.RemoveFromListByPrefix("JWT_SITE_KEYS", m.SiteId + ":");
@@ -113,6 +159,8 @@ public static class Uninstaller
     {
         if (m.GitignoreHash is null || !File.Exists(giPath)) return;
         var current = File.ReadAllBytes(giPath);
+        var origCopy = Path.Combine(backupDir, Installer.GitignoreOriginal);
+        if (!m.GitignoreCreated && File.Exists(origCopy) && current.AsSpan().SequenceEqual(File.ReadAllBytes(origCopy))) return; // da khoi phuc
         if (Installer.Hash(current) == m.GitignoreHash)
         {
             // Nguyen trang nhu luc init ghi: tra ve dung ban goc (hoac xoa neu init tao moi).
